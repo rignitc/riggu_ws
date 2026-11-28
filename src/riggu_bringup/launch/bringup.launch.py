@@ -49,6 +49,7 @@ from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, Pyth
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
+from riggu_description import robot as robot_yaml
 import xacro
 import yaml
 
@@ -153,15 +154,26 @@ def gyro_z_scale(context):
         return float(yaml.safe_load(f)['imu']['gyro_z_scale']['value'])
 
 
-def footprint(robot, margin):
-    """Footprint polygon (base_footprint, axle at x=0) around chassis and wheels."""
-    def v(group, key):
-        return robot[group][key]['value']
-    front = max(v('chassis', 'axle_from_front'), v('wheel', 'radius')) + margin
-    rear = v('chassis', 'axle_from_front') - v('chassis', 'length') - margin
-    half = max(v('chassis', 'width') / 2.0,
-               v('wheel', 'separation') / 2.0 + v('wheel', 'width') / 2.0) + margin
-    return [[front, half], [front, -half], [rear, -half], [rear, half]]
+def monitor_polygons(robot, grow):
+    """
+    Collision monitor velocity sub-polygon points from robot.yaml and riggu_footprint.
+
+    grow is collision_monitor.yaml's riggu_footprint (margin, stop_ahead, slowdown_ahead,
+    slowdown_side). Returns {'<Polygon>.<sub>.points': '[[x, y], ...]'}.
+    """
+    margin = grow['margin']
+    stop, slow, side = grow['stop_ahead'], grow['slowdown_ahead'], grow['slowdown_side']
+    shapes = {
+        'Stop.turn': {},
+        'Stop.forward': {'ahead': stop},
+        'Stop.backward': {'behind': stop},
+        'Slowdown.turn': {'ahead': side, 'behind': side, 'side': side},
+        'Slowdown.forward': {'ahead': slow, 'side': side},
+        'Slowdown.backward': {'behind': slow, 'side': side},
+    }
+    return {f'{name}.points': robot_yaml.polygon_string(
+                robot_yaml.footprint(robot, margin, **grow_by))
+            for name, grow_by in shapes.items()}
 
 
 def cmd_vel_chain(context, use_sim_time):
@@ -175,14 +187,11 @@ def cmd_vel_chain(context, use_sim_time):
 
     config = arg('collision_monitor_config')
     with open(config, encoding='utf-8') as f:
-        margin = yaml.safe_load(f)['riggu_footprint']['ros__parameters']['margin']
-    with open(arg('robot_config'), encoding='utf-8') as f:
-        robot = yaml.safe_load(f)
-    points = ', '.join(f'[{x:.4f}, {y:.4f}]' for x, y in footprint(robot, margin))
+        grow = yaml.safe_load(f)['riggu_footprint']['ros__parameters']
     monitor = {
         'cmd_vel_in_topic': '/cmd_vel_mux' if check_joy else '/cmd_vel_nav',
         'cmd_vel_out_topic': '/cmd_vel_safe' if check_joy else '/cmd_vel_nav_checked',
-        'FootprintApproach.points': f'[{points}]',
+        **monitor_polygons(robot_yaml.load(arg('robot_config')), grow),
         'use_sim_time': use_sim_time,
     }
     if mode == 'mock':  # no lidar: don't treat the missing /scan as a stop

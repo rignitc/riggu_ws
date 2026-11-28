@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""bringup.launch.py: drive inactive on real, imu:=false, cmd_vel chain, footprint, EKF."""
+"""bringup.launch.py: drive inactive on real, imu:=false, cmd_vel chain, monitor polygons, EKF."""
 
 import importlib.util
 from pathlib import Path
@@ -107,17 +107,61 @@ def test_recover_never_arms(imu, expected):
     assert recovery == expected
 
 
-def test_footprint_encloses_chassis_and_wheels():
-    robot = yaml.safe_load(ROBOT_YAML.read_text())
-    poly = bringup.footprint(robot, 0.0)
+def polygons():
+    grow = yaml.safe_load((PKG / 'config' / 'collision_monitor.yaml').read_text())
+    grow = grow['riggu_footprint']['ros__parameters']
+    points = bringup.monitor_polygons(yaml.safe_load(ROBOT_YAML.read_text()), grow)
+    return {k: yaml.safe_load(v) for k, v in points.items()}, grow
+
+
+def extent(poly):
     xs, ys = [p[0] for p in poly], [p[1] for p in poly]
-    wheel_y = robot['wheel']['separation']['value'] / 2 + robot['wheel']['width']['value'] / 2
-    assert max(ys) == pytest.approx(-min(ys))
-    assert max(ys) >= wheel_y and max(ys) >= robot['chassis']['width']['value'] / 2
-    assert max(xs) >= robot['wheel']['radius']['value']  # axle at x = 0, near the front
-    assert max(xs) - min(xs) == pytest.approx(robot['chassis']['length']['value'])
-    grown = bringup.footprint(robot, 0.05)
-    assert grown[0][0] == pytest.approx(poly[0][0] + 0.05)
+    return max(xs), min(xs), max(ys), min(ys)
+
+
+def test_monitor_polygons_cover_every_sub_polygon():
+    """Every velocity sub-polygon in the yaml gets points from the launch, and no more."""
+    config = yaml.safe_load((PKG / 'config' / 'collision_monitor.yaml').read_text())
+    p = config['collision_monitor']['ros__parameters']
+    assert p['polygons'] == ['Stop', 'Slowdown']
+    assert 'FootprintApproach' not in p
+    expected = set()
+    for name in p['polygons']:
+        assert p[name]['type'] == 'velocity_polygon' and not p[name]['holonomic']
+        assert 'points' not in p[name]
+        expected |= {f'{name}.{sub}.points' for sub in p[name]['velocity_polygons']}
+    points, _ = polygons()
+    assert set(points) == expected
+
+
+def test_monitor_zone_follows_direction():
+    """Stop/slowdown zones grow only toward the commanded direction; turn = footprint."""
+    points, grow = polygons()
+    turn, fwd, back = (extent(points[f'Stop.{s}.points']) for s in ('turn', 'forward',
+                                                                    'backward'))
+    assert fwd[0] == pytest.approx(turn[0] + grow['stop_ahead'], abs=1e-4)
+    assert fwd[1] == pytest.approx(turn[1], abs=1e-4)  # nothing added behind
+    assert back[1] == pytest.approx(turn[1] - grow['stop_ahead'], abs=1e-4)
+    assert back[0] == pytest.approx(turn[0], abs=1e-4)
+    slow_fwd = extent(points['Slowdown.forward.points'])
+    assert slow_fwd[0] == pytest.approx(turn[0] + grow['slowdown_ahead'], abs=1e-4)
+    assert slow_fwd[2] == pytest.approx(turn[2] + grow['slowdown_side'], abs=1e-4)
+    assert slow_fwd[0] > fwd[0]  # slowdown reaches further than stop
+
+
+def test_monitor_turn_bin_first():
+    """The turn bin (small |vx|) comes before forward/backward, whose ranges include 0."""
+    config = yaml.safe_load((PKG / 'config' / 'collision_monitor.yaml').read_text())
+    p = config['collision_monitor']['ros__parameters']
+    for name in ('Stop', 'Slowdown'):
+        subs = p[name]['velocity_polygons']
+        assert subs[0] == 'turn'
+        turn = p[name]['turn']
+        assert turn['linear_min'] < 0 < turn['linear_max'] <= 0.05
+        for sub in subs:  # together they cover every command
+            assert p[name][sub]['theta_min'] <= -2.0 and p[name][sub]['theta_max'] >= 2.0
+        assert p[name]['forward']['linear_max'] >= 1.0
+        assert p[name]['backward']['linear_min'] <= -1.0
 
 
 def chain(mode, check_joy, joy='auto', arm='auto'):
@@ -146,6 +190,7 @@ def test_chain_through_collision_monitor(mode, pad):
     assert params['cmd_vel_in_topic'] == '/cmd_vel_mux'
     assert params['cmd_vel_out_topic'] == '/cmd_vel_safe'
     assert ('scan.source_timeout' in params) == (mode == 'mock')
+    assert 'Stop.forward.points' in params and 'Slowdown.turn.points' in params
 
 
 def test_joy_bypass_moves_monitor_to_nav():

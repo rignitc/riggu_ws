@@ -1,10 +1,16 @@
-# nav2 collision_monitor between twist_mux and diff_drive_controller (Phase 5 baseline;
-# Phase 8 tunes the polygons). Topics and the footprint are set by bringup.launch.py:
+# nav2 collision_monitor between twist_mux and diff_drive_controller (joystick and Nav2).
+# Topics and polygon points are set by bringup.launch.py:
 #   cmd_vel_in_topic / cmd_vel_out_topic  /cmd_vel_mux -> /cmd_vel_safe
 #                                         (collision_check_joy:=false: /cmd_vel_nav -> /cmd_vel_nav_checked)
-#   FootprintApproach.points              chassis + wheels from robot.yaml, plus footprint_margin
+#   <Polygon>.<sub>.points                robot.yaml footprint (chassis + wheels) grown by
+#                                         riggu_footprint below; never hard-code points here
 # A source older than source_timeout stops the robot (lidar lost = stop); mode:=mock has no
 # lidar, so the launch sets scan.source_timeout 0 there.
+#
+# Both polygons are velocity polygons: the zone follows the commanded direction, so a
+# command away from an obstacle is never blocked (the robot can always back off a wall),
+# and turning in place only checks the footprint itself. The first sub-polygon whose
+# range holds the command wins.
 
 collision_monitor:
   ros__parameters:
@@ -16,23 +22,69 @@ collision_monitor:
     base_shift_correction: true
     stop_pub_timeout: 1.0
     enable_stamped_cmd_vel: true
-    polygons: [FootprintApproach]
-    FootprintApproach:
-      type: polygon
-      action_type: approach    # slows/stops only motion that would hit; moving away is free
-      time_before_collision: 1.0  # s
-      simulation_time_step: 0.05  # s
+    polygons: [Stop, Slowdown]
+    Stop:
+      type: velocity_polygon
+      action_type: stop
       min_points: 4
       visualize: true
-      polygon_pub_topic: collision_monitor_footprint
+      polygon_pub_topic: collision_monitor_stop
       enabled: true
+      holonomic: false
+      velocity_polygons: [turn, forward, backward]
+      turn:      # |vx| <= 2 cm/s: footprint + margin
+        linear_min: -0.02
+        linear_max: 0.02
+        theta_min: -10.0
+        theta_max: 10.0
+      forward:   # + stop_ahead at the front
+        linear_min: 0.0
+        linear_max: 10.0
+        theta_min: -10.0
+        theta_max: 10.0
+      backward:  # + stop_ahead at the rear
+        linear_min: -10.0
+        linear_max: 0.0
+        theta_min: -10.0
+        theta_max: 10.0
+    Slowdown:
+      type: velocity_polygon
+      action_type: slowdown
+      slowdown_ratio: 0.5
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: collision_monitor_slowdown
+      enabled: true
+      holonomic: false
+      velocity_polygons: [turn, forward, backward]
+      turn:      # + slowdown_side all round
+        linear_min: -0.02
+        linear_max: 0.02
+        theta_min: -10.0
+        theta_max: 10.0
+      forward:   # + slowdown_ahead at the front, slowdown_side at the sides
+        linear_min: 0.0
+        linear_max: 10.0
+        theta_min: -10.0
+        theta_max: 10.0
+      backward:  # + slowdown_ahead at the rear, slowdown_side at the sides
+        linear_min: -10.0
+        linear_max: 0.0
+        theta_min: -10.0
+        theta_max: 10.0
     observation_sources: [scan]
     scan:
       type: scan
       topic: /scan
       enabled: true
 
-# Not a node: read by bringup.launch.py to build FootprintApproach.points.
+# Not a node: read by bringup.launch.py to build the polygon points.
+# Stop distance at 0.25 m/s (the slowed speed), 1 m/s^2 decel, ~0.15 s scan + loop latency:
+# 0.04 + 0.03 = 0.07 m, inside margin + stop_ahead. At full speed (0.5 m/s) the robot is
+# halved slowdown_ahead before the stop zone.
 riggu_footprint:
   ros__parameters:
-    margin: 0.03  # m around chassis + wheels
+    margin: 0.03          # m around chassis + wheels (every polygon)
+    stop_ahead: 0.10      # m more in the direction of travel (Stop)
+    slowdown_ahead: 0.40  # m more in the direction of travel (Slowdown)
+    slowdown_side: 0.05   # m more at the sides (Slowdown)

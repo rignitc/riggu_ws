@@ -1,0 +1,11 @@
+# Sim waypoint tour of riggu_gazebo house.sdf on maps/house.yaml (map origin = spawn).
+#   ros2 run riggu_navigation waypoints \
+#     $(ros2 pkg prefix riggu_navigation)/share/riggu_navigation/config/waypoints_house.yaml
+# Goes through both 0.9 m doors of the spawn room and back. [x, y, yaw] in m / rad.
+frame_id: map
+loop: false
+poses:
+  - [1.2, 1.0, 1.5708]     # spawn room, north-east
+  - [-4.5, 0.5, 3.1416]    # west room, through the door at (-2.5, -0.4)
+  - [-3.5, 3.0, 1.5708]    # north-west room, through the door at (-5.1, 1.5)
+  - [0.0, 0.0, 0.0]        # back to the spawn

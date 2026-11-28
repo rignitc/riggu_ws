@@ -17,7 +17,7 @@ Companion to [REQUIREMENTS.md](REQUIREMENTS.md). Each phase is one feature branc
 ## Cross-cutting conventions
 
 - **Frames (REP-105):** `map → odom → base_footprint → base_link → {left_wheel, right_wheel, caster*, laser, imu_link}`. `odom → base_footprint` belongs to the EKF; `map → odom` to slam_toolbox or AMCL.
-- **Topics:** no namespace (single robot). `/scan`, `/imu`, `/joint_states`, `/odom` (raw wheel, armed only), `/wheel/twist` (EKF wheel input), `/odometry/filtered` (EKF), `/cmd_vel_joy`, `/cmd_vel_nav`, `/cmd_vel_mux`, `/cmd_vel_safe` → controller.
+- **Topics:** no namespace (single robot). `/scan`, `/imu`, `/joint_states`, `/odom` (raw wheel, armed only), `/wheel/twist` (EKF wheel input), `/odometry/filtered` (EKF), `/cmd_vel_joy`, `/cmd_vel_nav_raw` (Nav2 controller/behaviours, before the velocity smoother), `/cmd_vel_nav`, `/cmd_vel_mux`, `/cmd_vel_safe` → controller.
 - **One config for sim and real:** shared `controllers.yaml`, EKF, and Nav2 params; only the ros2_control hardware block and `use_sim_time` differ. Launch arg `mode:=real|sim|mock`.
 - **Zenoh profiles:** rmw_zenoh's default configs plus `ZENOH_CONFIG_OVERRIDE`, set by `scripts/env.sh` (no json5 files; see `config/README.md`):
   - `robot` (Pi): router listens on `tcp/[::]:7447`; local sessions connect to it.
@@ -159,7 +159,7 @@ Tasks
   - Velocity smoother.
   - Costmaps from `/scan` with inflation sized to the footprint.
   - Recovery behaviours: default BT.
-- Collision monitor polygons (stop, slowdown) tuned to the footprint and max speed.
+- Collision monitor polygons (stop, slowdown) tuned to the footprint and max speed: velocity polygons per speed bin, the stop zone = stopping distance at the bin's top speed; the Phase 5 `approach` polygon is dropped (user's choice).
 - Waypoint following: the Nav2 RViz panel, plus `riggu_navigation/waypoints.py`, which runs a YAML list of poses (optionally looped).
 - `navigation.launch.py` (localisation + Nav2) and an `slam:=true` variant that navigates while mapping.
 - Pi profiling: CPU and latency under full stack; tune until the controller loop holds its rate.
@@ -192,6 +192,7 @@ Tasks
 | Robot reachability and isolation | Tailscale share from a dedicated tailnet (Pi can't reach sharees). Offline fallback: hotspot + Windows `netsh portproxy`; re-run it if the Pi's hotspot IP changes |
 | Clock skew between Pi and laptop breaking RViz TF | chrony on the Pi; the laptop only visualises |
 | USB drops under motor load (2026-11-28: C1 port "disabled by hub (EMI?)", DriveLink CH343 re-enumerated) | Short shielded cables / ferrites, motor power wiring away from USB; sllidar respawns and `/dev/rplidar` follows; DriveLink link loss → hardware `unconfigured`, `recover` restores it disarmed |
-| Collision monitor `approach` polygon in doorways (Phase 7 sim): turning in place sweeps the footprint's rear corners (~0.35 m) into a 0.9 m door frame or a counter, and the monitor stops it | Drive straight through doors; Phase 8 sizes MPPI/costmap inflation and the monitor polygons for it |
+| Collision monitor `approach` polygon in doorways (Phase 7 sim): turning in place sweeps the footprint's rear corners (~0.35 m) into a 0.9 m door frame or a counter, and the monitor stops it | Phase 8: `approach` replaced by direction/speed velocity polygons (turning checks the footprint + 3 cm only); MPPI's `CostCritic` checks the full footprint |
+| Sim CPU: gz publishes `/clock` every 1 ms step, and every `use_sim_time` node takes ~20 % of a host core for it (Phase 8) | Sim-only; Pi profiling uses the real robot. Fix (e.g. a lower clock rate) in Phase 9 if sim runs get slow |
 | nav2 lifecycle bond (4 s) drops under host CPU starvation (Phase 7 sim, during a Docker Desktop start): the collision monitor shut down and `/cmd_vel_safe` stopped (fail-safe) | Watch in Phase 8 Pi profiling; `bond_timeout` only if it recurs on the Pi |
 | Pi 5 CPU under SLAM + Nav2 | MPPI batch and rate tuning, costmap update rates, Phase 8 profiling |

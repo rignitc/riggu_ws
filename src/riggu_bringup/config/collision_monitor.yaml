@@ -23,6 +23,9 @@ collision_monitor:
     stop_pub_timeout: 1.0
     enable_stamped_cmd_vel: true
     polygons: [Stop, Slowdown]
+    # Sub-polygons are speed bins (first match wins, so turn goes first). The launch grows
+    # each bin's footprint toward the direction of travel by the stopping distance at the
+    # bin's top speed (riggu_footprint below); Slowdown adds slowdown_ahead on top.
     Stop:
       type: velocity_polygon
       action_type: stop
@@ -31,20 +34,40 @@ collision_monitor:
       polygon_pub_topic: collision_monitor_stop
       enabled: true
       holonomic: false
-      velocity_polygons: [turn, forward, backward]
-      turn:      # |vx| <= 2 cm/s: footprint + margin
+      velocity_polygons: [turn, forward_slow, forward_mid, forward_fast, backward_slow, backward_mid, backward_fast]
+      turn:  # |vx| <= 2 cm/s: footprint + margin only
         linear_min: -0.02
         linear_max: 0.02
         theta_min: -10.0
         theta_max: 10.0
-      forward:   # + stop_ahead at the front
+      forward_slow:
         linear_min: 0.0
+        linear_max: 0.15
+        theta_min: -10.0
+        theta_max: 10.0
+      forward_mid:
+        linear_min: 0.15
+        linear_max: 0.3
+        theta_min: -10.0
+        theta_max: 10.0
+      forward_fast:
+        linear_min: 0.3
         linear_max: 10.0
         theta_min: -10.0
         theta_max: 10.0
-      backward:  # + stop_ahead at the rear
-        linear_min: -10.0
+      backward_slow:
+        linear_min: -0.15
         linear_max: 0.0
+        theta_min: -10.0
+        theta_max: 10.0
+      backward_mid:
+        linear_min: -0.3
+        linear_max: -0.15
+        theta_min: -10.0
+        theta_max: 10.0
+      backward_fast:
+        linear_min: -10.0
+        linear_max: -0.3
         theta_min: -10.0
         theta_max: 10.0
     Slowdown:
@@ -56,20 +79,40 @@ collision_monitor:
       polygon_pub_topic: collision_monitor_slowdown
       enabled: true
       holonomic: false
-      velocity_polygons: [turn, forward, backward]
-      turn:      # + slowdown_side all round
+      velocity_polygons: [turn, forward_slow, forward_mid, forward_fast, backward_slow, backward_mid, backward_fast]
+      turn:  # |vx| <= 2 cm/s: footprint + margin only
         linear_min: -0.02
         linear_max: 0.02
         theta_min: -10.0
         theta_max: 10.0
-      forward:   # + slowdown_ahead at the front, slowdown_side at the sides
+      forward_slow:
         linear_min: 0.0
+        linear_max: 0.15
+        theta_min: -10.0
+        theta_max: 10.0
+      forward_mid:
+        linear_min: 0.15
+        linear_max: 0.3
+        theta_min: -10.0
+        theta_max: 10.0
+      forward_fast:
+        linear_min: 0.3
         linear_max: 10.0
         theta_min: -10.0
         theta_max: 10.0
-      backward:  # + slowdown_ahead at the rear, slowdown_side at the sides
-        linear_min: -10.0
+      backward_slow:
+        linear_min: -0.15
         linear_max: 0.0
+        theta_min: -10.0
+        theta_max: 10.0
+      backward_mid:
+        linear_min: -0.3
+        linear_max: -0.15
+        theta_min: -10.0
+        theta_max: 10.0
+      backward_fast:
+        linear_min: -10.0
+        linear_max: -0.3
         theta_min: -10.0
         theta_max: 10.0
     observation_sources: [scan]
@@ -79,12 +122,16 @@ collision_monitor:
       enabled: true
 
 # Not a node: read by bringup.launch.py to build the polygon points.
-# Stop distance at 0.25 m/s (the slowed speed), 1 m/s^2 decel, ~0.15 s scan + loop latency:
-# 0.04 + 0.03 = 0.07 m, inside margin + stop_ahead. At full speed (0.5 m/s) the robot is
-# halved slowdown_ahead before the stop zone.
+# Stop zone of a bin, ahead of (or behind) the footprint + margin, at the bin's top speed v
+# (capped at robot.yaml limits.max_linear_velocity) and decel a = limits.max_linear_accel:
+#   v * latency + v^2 / (2 a)       0.15 m/s: 0.06 m   0.30 m/s: 0.15 m   0.50 m/s: 0.30 m
+# latency covers the scan period (C1 10 Hz), transport, the monitor and the controller loop.
+# Phase 8 sim: the monitor stops on the first scan that shows an obstacle in the zone; a box
+# first seen 0.19 m ahead of the front at 0.38 m/s was left untouched. 0.35 s (not the 0.25 s
+# the loop needs) is margin for the real C1/zenoh/DriveLink path: check it on the robot.
 riggu_footprint:
   ros__parameters:
     margin: 0.03          # m around chassis + wheels (every polygon)
-    stop_ahead: 0.10      # m more in the direction of travel (Stop)
-    slowdown_ahead: 0.40  # m more in the direction of travel (Slowdown)
+    latency: 0.35         # s, obstacle-to-brake delay in the stop distance
+    slowdown_ahead: 0.25  # m beyond the stop zone (Slowdown)
     slowdown_side: 0.05   # m more at the sides (Slowdown)

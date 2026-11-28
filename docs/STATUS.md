@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-11-28. Next phase: **8**. Run a phase with `/implement-phase <n>`.
+Updated 2026-11-28. Next phase: **8** (host work in review; robot checks pending). Run a phase with `/implement-phase <n>`.
 
 | # | Phase | State | Branch / PR |
 |---|---|---|---|
@@ -18,7 +18,12 @@ Updated 2026-11-28. Next phase: **8**. Run a phase with `/implement-phase <n>`.
 States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blocked`
 
 ## Needs from user
-- **Phase 7:** review and merge the PR. The Pi runs `phase/7-mapping`; after the merge: `git checkout main && scripts/deploy.sh` on the Pi. `~/riggu_maps/room1` is the real map.
+- **Phase 7, Pi:** the Pi still runs `phase/7-mapping` (merged): `git checkout main && scripts/deploy.sh` there (or deploy `phase/8-navigation` for the Phase 8 robot checks). `~/riggu_maps/room1` is the real map.
+- **Phase 8, robot (hardware not available on 2026-11-28; host work done, PR in review):** with the robot back, on `room1`:
+  1. Deploy `phase/8-navigation`; first Nav2 goal **wheels off the ground** (new config): goal ahead, check the wheels turn the right way and the pad Back disarms.
+  2. On the floor: goal and `waypoints` runs (write a `room1` tour yaml), pad override mid-goal.
+  3. Obstacle stop: a box pushed into the path at full speed (0.5 m/s); the stop zone `latency` (0.35 s) may need tuning.
+  4. Profile CPU on the Pi (`top`, controller loop rate `ros2 topic hz /cmd_vel_nav_raw` ≈ 20 Hz) under Nav2 + AMCL and under `slam:=true`; target < 70 %.
 - **Pi:** `/etc/default/riggu-base` (`imu:=true`) is redundant since Phase 6 and can be removed.
 - **Phase 6, optional:** one fresh square + spin with `odom_check` to confirm the gyro scale out of sample (the replay's spin is in-sample).
 - **USB EMI:** both the C1 and the DriveLink USB links dropped once under motor load; secure and shield the cables (ferrites, routing away from motor wiring).
@@ -83,3 +88,7 @@ States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blo
 - **Phase 7, launches:** slam_toolbox and map_server + AMCL under nav2 lifecycle managers (bond); laser range from `robot.yaml`. `save_map.sh` also serializes the pose graph. AMCL starts without a pose (RViz 2D Pose Estimate).
 - **Phase 7, checks:** sim house map: every occupied cell within 10.7 cm of the world (median 3.9 cm). Sim AMCL from 0.45 m / 15° off → 6 cm / 1.6° after a 2 m drive. Real `room1` (~7.5×6 m): SLAM back on the start mark at 3.4 cm / 1.4° (EKF 9.2 cm); AMCL from 0.37 m / 13° off → 0.5 cm / 0.1° on the mark after a ~5 m loop. AMCL's reported σ stays ~0.2 m (default alphas); tune in Phase 8 if needed.
 - **Phase 7, findings:** turning in place in a 0.9 m doorway is blocked by the collision monitor (footprint corners sweep ~0.35 m); a missed lifecycle bond under host CPU starvation shut the collision monitor down once in sim (fail-safe). Both in the plan's risks for Phase 8.
+- **Phase 8, collision monitor:** the `approach` polygon is gone (user's choice); `Stop` and `Slowdown` (50 %) are velocity polygons per speed bin, their zone toward the commanded direction = stopping distance at the bin's top speed (`v·0.35 s + v²/2a`: 0.30 m at 0.5 m/s), so backing away and in-place turns are never blocked. The yaml holds the bins; the launch computes the points. Footprint code moved to `riggu_description.robot`, shared with the Nav2 costmaps.
+- **Phase 8, Nav2 limits:** MPPI and the velocity smoother take the full `robot.yaml` limits (0.5 m/s, 2.0 rad/s; user's choice) from the launch; MPPI reverses at most 0.25 m/s. `/cmd_vel_nav_raw` (controller, behaviours) → velocity smoother → `/cmd_vel_nav`.
+- **Phase 8, startup:** the global costmap waits 600 s (`initial_transform_timeout`) for `map → odom`, i.e. a 2D Pose Estimate; `waypoints` never publishes an initial pose (BasicNavigator's wait would reset AMCL to the map origin).
+- **Phase 8, sim checks:** done headless in Gazebo against ground truth with a scratch harness (not committed). gz shows a spawned box to the lidar ~0.8 s late, so "thrown" obstacles were measured from their first scan. The sim's 1 kHz `/clock` costs every `use_sim_time` node ~20 % of a host core (plan risk).

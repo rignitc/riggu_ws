@@ -154,26 +154,43 @@ def gyro_z_scale(context):
         return float(yaml.safe_load(f)['imu']['gyro_z_scale']['value'])
 
 
-def monitor_polygons(robot, grow):
-    """
-    Collision monitor velocity sub-polygon points from robot.yaml and riggu_footprint.
+def stop_distance(speed, latency, decel):
+    """Distance to stop from speed: travel during latency, then constant decel."""
+    return speed * latency + speed * speed / (2.0 * decel)
 
-    grow is collision_monitor.yaml's riggu_footprint (margin, stop_ahead, slowdown_ahead,
-    slowdown_side). Returns {'<Polygon>.<sub>.points': '[[x, y], ...]'}.
+
+def monitor_polygons(robot, config):
     """
-    margin = grow['margin']
-    stop, slow, side = grow['stop_ahead'], grow['slowdown_ahead'], grow['slowdown_side']
-    shapes = {
-        'Stop.turn': {},
-        'Stop.forward': {'ahead': stop},
-        'Stop.backward': {'behind': stop},
-        'Slowdown.turn': {'ahead': side, 'behind': side, 'side': side},
-        'Slowdown.forward': {'ahead': slow, 'side': side},
-        'Slowdown.backward': {'behind': slow, 'side': side},
-    }
-    return {f'{name}.points': robot_yaml.polygon_string(
-                robot_yaml.footprint(robot, margin, **grow_by))
-            for name, grow_by in shapes.items()}
+    Collision monitor velocity sub-polygon points from robot.yaml and collision_monitor.yaml.
+
+    Each sub-polygon is a speed bin. A bin moving forward (backward) grows the footprint +
+    margin ahead (behind) by the stopping distance at its top speed, capped at the robot's
+    max speed; a slowdown polygon adds slowdown_ahead and slowdown_side. The turn bin
+    (range across 0) grows only a slowdown polygon, by slowdown_side all round.
+    Returns {'<Polygon>.<bin>.points': '[[x, y], ...]'}.
+    """
+    monitor = config['collision_monitor']['ros__parameters']
+    grow = config['riggu_footprint']['ros__parameters']
+    vmax = float(robot_yaml.value(robot, 'limits', 'max_linear_velocity'))
+    decel = float(robot_yaml.value(robot, 'limits', 'max_linear_accel'))
+    points = {}
+    for name in monitor['polygons']:
+        slow = monitor[name]['action_type'] == 'slowdown'
+        for sub in monitor[name]['velocity_polygons']:
+            low, high = monitor[name][sub]['linear_min'], monitor[name][sub]['linear_max']
+            if low < 0.0 < high:
+                side = grow['slowdown_side'] if slow else 0.0
+                shape = {'ahead': side, 'behind': side, 'side': side}
+            else:
+                speed = min(high if high > 0.0 else -low, vmax)
+                reach = stop_distance(speed, grow['latency'], decel)
+                if slow:
+                    reach += grow['slowdown_ahead']
+                shape = {'ahead' if high > 0.0 else 'behind': reach,
+                         'side': grow['slowdown_side'] if slow else 0.0}
+            points[f'{name}.{sub}.points'] = robot_yaml.polygon_string(
+                robot_yaml.footprint(robot, grow['margin'], **shape))
+    return points
 
 
 def cmd_vel_chain(context, use_sim_time):
@@ -187,11 +204,11 @@ def cmd_vel_chain(context, use_sim_time):
 
     config = arg('collision_monitor_config')
     with open(config, encoding='utf-8') as f:
-        grow = yaml.safe_load(f)['riggu_footprint']['ros__parameters']
+        monitor_config = yaml.safe_load(f)
     monitor = {
         'cmd_vel_in_topic': '/cmd_vel_mux' if check_joy else '/cmd_vel_nav',
         'cmd_vel_out_topic': '/cmd_vel_safe' if check_joy else '/cmd_vel_nav_checked',
-        **monitor_polygons(robot_yaml.load(arg('robot_config')), grow),
+        **monitor_polygons(robot_yaml.load(arg('robot_config')), monitor_config),
         'use_sim_time': use_sim_time,
     }
     if mode == 'mock':  # no lidar: don't treat the missing /scan as a stop

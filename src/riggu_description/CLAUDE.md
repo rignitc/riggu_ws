@@ -13,3 +13,4 @@
 - **Frames:** `base_footprint` is the root on the floor; `base_link` sits above it at wheel-axle height. Lidar frame is `laser`.
 - **Dependencies:** no GUI or Gazebo packages in `package.xml` (they would reach the Pi). `drivelink_bringup` is skipped by rosdep.
 - **Tests:** `test/test_urdf.py` expands all three modes, runs `check_urdf`, checks interfaces, frames, the YAML schema and that the parts fit. Keep it green after every YAML edit.
+- **`riggu_description.robot`** (Python, `ament_python_install_package`) is the one place that turns `robot.yaml` into a footprint polygon. Launch files import it (`from riggu_description import robot`); never copy the footprint maths into another package.

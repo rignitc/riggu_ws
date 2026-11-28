@@ -30,7 +30,7 @@ Waits for Nav2 to be active (and, with AMCL, for a pose estimate; it never sets 
 itself), then sends the poses
 to /follow_waypoints. Missed waypoints are reported, not fatal (stop_on_failure false).
 Exit status: 0 when every waypoint of the last lap was reached, 1 otherwise.
-Ctrl-C cancels the run.
+Ctrl-C (or SIGTERM) cancels the run.
 """
 
 import argparse
@@ -120,6 +120,7 @@ def main(argv=None):
     """Entry point."""
     import rclpy
     from nav2_simple_commander.robot_navigator import BasicNavigator
+    from rclpy.executors import ExternalShutdownException
     from rclpy.utilities import remove_ros_args
 
     args = parse_args(remove_ros_args(sys.argv if argv is None else argv)[1:])
@@ -141,8 +142,9 @@ def main(argv=None):
                 nav.get_logger().warn(f'lap {lap}: missed waypoints {[m + 1 for m in missed]}')
             if missed is None or not loop:
                 break
-    except KeyboardInterrupt:
-        nav.cancelTask()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        if rclpy.ok():
+            nav.cancelTask()
     finally:
         nav.destroy_node()
         if rclpy.ok():

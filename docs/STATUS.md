@@ -12,7 +12,7 @@ Updated 2026-11-29. Next phase: **8** (in review; robot goals done, tour/overrid
 | 5 | Joystick, twist_mux, safety | done | `phase/5-teleop-safety` · [PR #6](https://github.com/taruntom1/riggu_ws/pull/6) |
 | 6 | EKF fusion | done | `phase/6-ekf` · [PR #8](https://github.com/taruntom1/riggu_ws/pull/8) |
 | 7 | Mapping and localisation | done | `phase/7-mapping` · [PR #9](https://github.com/taruntom1/riggu_ws/pull/9) |
-| 8 | Navigation | review | `phase/8-navigation` · [PR #10](https://github.com/taruntom1/riggu_ws/pull/10) (draft) |
+| 8 | Navigation | review | `phase/8-navigation` · [PR #10](https://github.com/taruntom1/riggu_ws/pull/10) |
 | 9 | Hardening and docs | todo | — |
 
 States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blocked`

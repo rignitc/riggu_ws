@@ -209,6 +209,15 @@ def test_chain_through_collision_monitor(mode, pad):
     assert 'Stop.forward_fast.points' in params and 'Slowdown.turn.points' in params
 
 
+def test_collision_monitor_has_no_bond():
+    """A bond lost under CPU load shut the monitor down; it runs without one."""
+    config = yaml.safe_load((PKG / 'config' / 'collision_monitor.yaml').read_text())
+    assert config['collision_monitor']['ros__parameters']['bond_heartbeat_period'] == 0.0
+    text = (PKG / 'launch' / 'bringup.launch.py').read_text()
+    assert "'node_names': ['collision_monitor'], 'autostart': True,\n" \
+           "                          'bond_timeout': 0.0," in text
+
+
 def test_joy_bypass_moves_monitor_to_nav():
     include, params = chain('real', 'false', joy='false', arm='false')
     assert include['cmd_vel_out'] == '/cmd_vel_safe'

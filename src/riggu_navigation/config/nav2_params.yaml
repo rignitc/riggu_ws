@@ -14,6 +14,11 @@
 #   -> /cmd_vel_nav -> twist_mux (riggu_teleop) -> collision_monitor (riggu_bringup).
 # Every Twist is stamped (enable_stamped_cmd_vel), like the rest of the chain.
 
+# Lifecycle bonds are off; the launches set bond_heartbeat_period / bond_timeout (NO_BOND).
+# Never add a `/**` section here: rcl applies blocks in order of first appearance, so it
+# would put the launches' own `/**` overrides (map_server.yaml_filename) before the
+# node sections below, and those would win.
+
 map_server:
   ros__parameters:
     yaml_filename: ""

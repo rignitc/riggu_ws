@@ -228,6 +228,7 @@ def cmd_vel_chain(context, use_sim_time):
         Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
              name='lifecycle_manager_collision_monitor',
              parameters=[{'node_names': ['collision_monitor'], 'autostart': True,
+                          'bond_timeout': 0.0,
                           'use_sim_time': use_sim_time}],
              output='screen'),
     ]

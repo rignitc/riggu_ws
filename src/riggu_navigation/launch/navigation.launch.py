@@ -45,6 +45,12 @@ LIFECYCLE_NODES = ['controller_server', 'smoother_server', 'planner_server',
                    'waypoint_follower']
 NAV_RAW = '/cmd_vel_nav_raw'   # controller + behaviours, before the velocity smoother
 NAV_OUT = '/cmd_vel_nav'       # twist_mux nav input
+# Lifecycle bonds off (here, in localization/slam.launch.py and riggu_bringup): every
+# heartbeat (10 Hz per side) reached every bond, ~200 msg/s on /bond, which took the Pi from
+# 22 % to 50 % CPU idle; a bond lost under load also shuts its whole group down. A dead node
+# still stops the robot: its command stream ends and twist_mux / diff_drive_controller time
+# out to zero. Nodes get NO_BOND, their lifecycle_manager bond_timeout 0.
+NO_BOND = {'bond_heartbeat_period': 0.0}
 
 
 def merge(base, overrides):
@@ -113,7 +119,7 @@ def navigation(context, use_sim_time):
     with tempfile.NamedTemporaryFile('w', prefix='riggu_nav2_', suffix='.yaml',
                                      delete=False) as f:
         yaml.safe_dump(nav2_params(context), f)
-        params = [f.name, {'use_sim_time': use_sim_time}]
+        params = [f.name, {'use_sim_time': use_sim_time, **NO_BOND}]
 
     def server(package, executable, remappings=()):
         return Node(package=package, executable=executable, name=executable,
@@ -129,7 +135,7 @@ def navigation(context, use_sim_time):
                [('cmd_vel', NAV_RAW), ('cmd_vel_smoothed', NAV_OUT)]),
         Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
              name='lifecycle_manager_navigation', output='screen',
-             parameters=[{'node_names': LIFECYCLE_NODES, 'autostart': True,
+             parameters=[{'node_names': LIFECYCLE_NODES, 'autostart': True, 'bond_timeout': 0.0,
                           'use_sim_time': use_sim_time}]),
     ]
 

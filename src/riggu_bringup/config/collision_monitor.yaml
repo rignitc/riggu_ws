@@ -22,6 +22,10 @@ collision_monitor:
     base_shift_correction: true
     stop_pub_timeout: 1.0
     enable_stamped_cmd_vel: true
+    # No lifecycle bond (its manager has bond_timeout 0): /bond cost the Pi CPU, and a bond
+    # lost under load shut the monitor down. If the monitor dies, /cmd_vel_safe stops and
+    # diff_drive_controller times out to zero.
+    bond_heartbeat_period: 0.0
     polygons: [Stop, Slowdown]
     # Sub-polygons are speed bins (first match wins, so turn goes first). The launch grows
     # each bin's footprint toward the direction of travel by the stopping distance at the

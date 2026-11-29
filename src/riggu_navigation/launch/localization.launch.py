@@ -45,14 +45,17 @@ def localization(context, use_sim_time):
         Node(package='nav2_map_server', executable='map_server', name='map_server',
              output='screen',
              parameters=[params, {'yaml_filename': LaunchConfiguration('map'),
+                                  'bond_heartbeat_period': 0.0,  # no bond: navigation.launch.py
                                   'use_sim_time': use_sim_time}]),
         Node(package='nav2_amcl', executable='amcl', name='amcl', output='screen',
              parameters=[params, {'laser_min_range': range_min,
                                   'laser_max_range': range_max,
+                                  'bond_heartbeat_period': 0.0,  # no bond: navigation.launch.py
                                   'use_sim_time': use_sim_time}]),
         Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
              name='lifecycle_manager_localization', output='screen',
              parameters=[{'node_names': ['map_server', 'amcl'], 'autostart': True,
+                          'bond_timeout': 0.0,
                           'use_sim_time': use_sim_time}]),
     ]
 

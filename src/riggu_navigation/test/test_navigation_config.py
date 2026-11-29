@@ -200,6 +200,22 @@ def test_navigation_requires_map_without_slam():
         launch_module('navigation').localisation(context, 'false')
 
 
+@pytest.mark.parametrize('name', ['navigation', 'localization', 'slam'])
+def test_lifecycle_managers_have_no_bond(name):
+    """/bond heartbeats cost the Pi ~30 % CPU; every manager here runs without bonds."""
+    text = (PKG / 'launch' / f'{name}.launch.py').read_text()
+    assert text.count("'autostart': True") == text.count("'bond_timeout': 0.0") == 1
+
+
+def test_lifecycle_nodes_send_no_bond_heartbeat(nav2):
+    assert launch_module('navigation').NO_BOND == {'bond_heartbeat_period': 0.0}
+    assert '**NO_BOND}' in (PKG / 'launch' / 'navigation.launch.py').read_text()
+    text = (PKG / 'launch' / 'localization.launch.py').read_text()
+    assert text.count("'bond_heartbeat_period': 0.0") == 2  # map_server, amcl
+    # A `/**` block here would put the launches' `/**` overrides (map path) first, and lose.
+    assert '/**' not in nav2
+
+
 def test_merge_is_deep():
     nav = launch_module('navigation')
     base = {'a': {'b': 1, 'c': {'d': 2}}, 'e': 3}

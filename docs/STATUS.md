@@ -15,7 +15,7 @@ Updated 2026-11-29. Next phase: **11** (in review; robot checks open); `v1.0` ta
 | 8 | Navigation | done | `phase/8-navigation` · [PR #10](https://github.com/taruntom1/riggu_ws/pull/10) |
 | 9 | Hardening and docs | done | `phase/9-hardening` · [PR #11](https://github.com/taruntom1/riggu_ws/pull/11) |
 | 10 | Developer experience | done | `phase/10-dev-experience` · [PR #12](https://github.com/taruntom1/riggu_ws/pull/12) |
-| 11 | Autonomous exploration | review | `phase/11-exploration` · PR (pending) |
+| 11 | Autonomous exploration | review | `phase/11-exploration` · [PR #13](https://github.com/taruntom1/riggu_ws/pull/13) |
 
 States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blocked`
 

@@ -118,6 +118,12 @@ if [[ -z ${RIGGU_ZENOH_ENDPOINT:-} ]] && command -v ssh &>/dev/null; then
 fi
 envs+=("RIGGU_HOST=$RIGGU_HOST" "RIGGU_ZENOH_ENDPOINT=${RIGGU_ZENOH_ENDPOINT:-}")
 
+# Host SSH config and keys, read-only: robot commands (riggu robot ..., deploy.sh --remote)
+# and env.sh remote's 'ssh -G' then work in the container too (user's choice).
+if [[ -d $HOME/.ssh ]]; then
+  volumes+=("$HOME/.ssh:/home/riggu/.ssh:ro")
+fi
+
 # Git worktree: /ws/.git points at the main repo's git dir; mount it at the same path.
 if [[ -f $ROOT/.git ]] && common=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
   volumes+=("$common:$common")

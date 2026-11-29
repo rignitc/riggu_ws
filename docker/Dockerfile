@@ -54,8 +54,11 @@ ARG USER_GID=1000
 RUN apt-get update && apt-get install -y --no-install-recommends \
       sudo bash-completion less nano vim git openssh-client \
       gdb ccache shellcheck mesa-utils vulkan-tools iproute2 iputils-ping \
-      python3-pip \
+      python3-pip python3-debugpy yamllint liburdfdom-tools \
  && rm -rf /var/lib/apt/lists/*
+# ruff (riggu lint, VS Code); pinned, same version as CI.
+ARG RUFF_VERSION=0.17.6
+RUN pip install --no-cache-dir --break-system-packages "ruff==${RUFF_VERSION}"
 
 # Replace the image's default 'ubuntu' user (UID 1000) with one matching the host.
 RUN if id ubuntu &>/dev/null; then userdel -r ubuntu; fi \

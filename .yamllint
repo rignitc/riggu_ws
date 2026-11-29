@@ -1,0 +1,10 @@
+# yamllint (riggu lint). Catches syntax errors, duplicate keys and bad indentation; the
+# repo aligns values and comments in columns, so spacing and line-length rules are off.
+extends: relaxed
+rules:
+  colons: disable
+  commas: disable
+  line-length: disable
+  comments: disable
+  comments-indentation: disable
+  new-line-at-end-of-file: disable   # map_saver writes maps without one

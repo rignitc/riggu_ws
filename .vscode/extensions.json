@@ -1,0 +1,14 @@
+// Same list as .devcontainer/devcontainer.json, plus Dev Containers for "Reopen in Container".
+{
+  "recommendations": [
+    "ms-iot.vscode-ros",
+    "ms-python.python",
+    "ms-vscode.cpptools",
+    "redhat.vscode-xml",
+    "redhat.vscode-yaml",
+    "timonwong.shellcheck",
+    "charliermarsh.ruff",
+    "augustocdias.tasks-shell-input",
+    "ms-vscode-remote.remote-containers"
+  ]
+}

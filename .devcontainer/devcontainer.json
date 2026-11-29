@@ -17,7 +17,9 @@
         "ms-vscode.cpptools",
         "redhat.vscode-xml",
         "redhat.vscode-yaml",
-        "timonwong.shellcheck"
+        "timonwong.shellcheck",
+        "charliermarsh.ruff",
+        "augustocdias.tasks-shell-input"
       ]
     }
   }

@@ -1,0 +1,735 @@
+// riggu tasks: each one calls ./riggu (scripts/riggu_cli), which runs ROS commands in the
+// Jazzy container when VS Code is on the dev host. Terminal > Run Task, or Ctrl+Shift+B (build).
+// Package and map pickers need the "Tasks Shell Input" extension (.vscode/extensions.json).
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "riggu: setup",
+      "detail": "First-time setup: Docker + image (or Jazzy), source deps",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "setup"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: doctor",
+      "detail": "Check the environment; prints a fix for each problem",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "doctor"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: deps",
+      "detail": "vcs import riggu.repos + rosdep",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "deps"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: build",
+      "detail": "colcon build (all packages)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "build"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: build package…",
+      "detail": "colcon build one package (+ deps)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "build",
+        "${input:package}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "group": "build",
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: clean",
+      "detail": "Delete build/ install/ log/ (asks)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "clean"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: test",
+      "detail": "Build, colcon test, test-result",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "test"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: test package…",
+      "detail": "Build + test one package",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "test",
+        "${input:package}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "group": "test",
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: test + Gazebo smoke test",
+      "detail": "Also the headless sim smoke test",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "test",
+        "--sim"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "group": "test",
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: lint",
+      "detail": "ruff, shellcheck, xmllint, yamllint + ament linters on changed files",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "lint"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: lint --fix",
+      "detail": "Same, with ruff --fix",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "lint",
+        "--fix"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: ci",
+      "detail": "The CI workflow locally (headless)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "ci"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "group": "test",
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: hooks install",
+      "detail": "Opt-in pre-commit hook (riggu lint --staged)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "hooks",
+        "install"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: sim",
+      "detail": "Gazebo + RViz (Ctrl-C in this terminal stops it)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "sim"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: sim (headless)",
+      "detail": "Gazebo server only",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "sim",
+        "--headless"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: teleop (keyboard)",
+      "detail": "Drive the sim robot; keep this terminal focused",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "teleop"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: slam",
+      "detail": "Map the sim world (sim running)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "slam"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: nav",
+      "detail": "Nav2 on a saved map (sim running)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "nav",
+        "--map",
+        "${input:map}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: rviz",
+      "detail": "RViz with a sim config, or the model viewer",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "rviz",
+        "${input:rviz}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: map save",
+      "detail": "Save the sim SLAM map to maps/",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "map",
+        "save",
+        "${input:mapName}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: deploy",
+      "detail": "Pull, build and restart riggu-base on the Pi",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "deploy"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: status",
+      "detail": "Services, launch session, power",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "status"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: logs (follow)",
+      "detail": "riggu-base journal",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "logs",
+        "-f"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: launch logs (follow)",
+      "detail": "Output of robot slam/nav",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "logs",
+        "--launch",
+        "-f"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: restart",
+      "detail": "Restart riggu-base (asks; comes back disarmed)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "restart"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: rviz",
+      "detail": "RViz connected to the Pi",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "rviz",
+        "nav"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: rviz (offline hotspot)",
+      "detail": "Via the Windows port-forward",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "rviz",
+        "nav",
+        "--offline"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: slam",
+      "detail": "Start SLAM on the Pi (asks; never arms)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "slam"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: nav",
+      "detail": "Start Nav2 on a Pi map (asks; never arms)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "nav",
+        "--map",
+        "${input:robotMap}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: stop",
+      "detail": "Stop the robot slam/nav launch",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "stop"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: map save",
+      "detail": "Save the Pi SLAM map to ~/riggu_maps",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "map",
+        "save",
+        "${input:mapName}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu robot: map fetch",
+      "detail": "Copy a Pi map into maps/",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "map",
+        "fetch",
+        "${input:robotMap}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: new Python package",
+      "detail": "Scaffold src/<name> with an example node + test",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "new",
+        "${input:newPackage}",
+        "--python"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: new config/launch package",
+      "detail": "Scaffold src/<name> (config + launch only)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "new",
+        "${input:newPackage}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: pr",
+      "detail": "Lint + test, push, open a PR into main",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "pr"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: ROS env for the debugger",
+      "detail": "Writes .vscode/ros.env (devcontainer)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "_env",
+        "${workspaceFolder}/.vscode/ros.env"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "package",
+      "type": "command",
+      "command": "shellCommand.execute",
+      "args": {
+        "command": "./riggu _complete @packages",
+        "cwd": "${workspaceFolder}",
+        "description": "Package"
+      }
+    },
+    {
+      "id": "map",
+      "type": "command",
+      "command": "shellCommand.execute",
+      "args": {
+        "command": "./riggu _complete @maps",
+        "cwd": "${workspaceFolder}",
+        "description": "Map (maps/ or riggu_navigation/maps)"
+      }
+    },
+    {
+      "id": "robotMap",
+      "type": "command",
+      "command": "shellCommand.execute",
+      "args": {
+        "command": "./riggu robot map list",
+        "cwd": "${workspaceFolder}",
+        "description": "Map on the Pi (~/riggu_maps)"
+      }
+    },
+    {
+      "id": "rviz",
+      "type": "pickString",
+      "description": "RViz config",
+      "options": [
+        "sim",
+        "nav",
+        "slam",
+        "model"
+      ],
+      "default": "sim"
+    },
+    {
+      "id": "mapName",
+      "type": "promptString",
+      "description": "Map name ([A-Za-z0-9_-])"
+    },
+    {
+      "id": "newPackage",
+      "type": "promptString",
+      "description": "New package name (lowercase, e.g. riggu_demo)"
+    }
+  ]
+}

@@ -32,6 +32,11 @@ def test_mux_priorities_and_lock():
     topics, locks = mux['topics'], mux['locks']
     assert topics['joy']['topic'] == 'cmd_vel_joy' and topics['joy']['priority'] == 100
     assert topics['nav']['topic'] == 'cmd_vel_nav' and topics['nav']['priority'] == 10
+    # keyboard (sim teleop): below the pad, above Nav2
+    key = topics['keyboard']
+    assert key['topic'] == 'cmd_vel_key'
+    assert topics['nav']['priority'] < key['priority'] < topics['joy']['priority']
+    assert 0.0 < key['timeout'] <= 0.5
     assert locks['estop']['topic'] == 'estop' and locks['estop']['priority'] == 255
     # heartbeat lock: a dead stop_latch engages it
     stop_rate = params('joy_generic.yaml', 'stop_latch')['rate']

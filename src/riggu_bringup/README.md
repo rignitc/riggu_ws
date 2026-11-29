@@ -42,7 +42,7 @@ collision_check_joy:=false:  /cmd_vel_nav → collision_monitor → /cmd_vel_nav
 ```bash
 ros2 launch riggu_bringup bringup.launch.py mode:=mock
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args \
-  -p stamped:=true -p frame_id:=base_footprint -r cmd_vel:=/cmd_vel_joy
+  -p stamped:=true -p frame_id:=base_footprint -r cmd_vel:=/cmd_vel_key
 ```
 
 ## Real robot

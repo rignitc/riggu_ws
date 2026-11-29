@@ -45,6 +45,13 @@ _riggu_env() {
     source "$ws/install/setup.bash"
   fi
 
+  # riggu CLI on PATH (scripts/riggu), with bash completion.
+  case ":$PATH:" in *":$ws/scripts:"*) ;; *) export PATH="$ws/scripts:$PATH" ;; esac
+  if [[ -n ${BASH_VERSION:-} && $- == *i* ]]; then
+    # shellcheck source=/dev/null
+    source "$ws/scripts/riggu-completion.bash"
+  fi
+
   local previous="${RMW_IMPLEMENTATION:-}|${ZENOH_CONFIG_OVERRIDE:-}"
   export RMW_IMPLEMENTATION=rmw_zenoh_cpp
   export RIGGU_PROFILE=$profile

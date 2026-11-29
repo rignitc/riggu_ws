@@ -37,7 +37,7 @@ Tuning: [docs/TUNING.md](../../docs/TUNING.md#nav2). Troubleshooting: [docs/TROU
 ros2 launch riggu_gazebo sim.launch.py rviz:=false
 ros2 launch riggu_navigation slam.launch.py use_sim_time:=true rviz:=true
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args \
-  -p stamped:=true -p frame_id:=base_footprint -p use_sim_time:=true -r cmd_vel:=/cmd_vel_joy
+  -p stamped:=true -p frame_id:=base_footprint -p use_sim_time:=true -r cmd_vel:=/cmd_vel_key   # = riggu teleop
 scripts/save_map.sh --dir /tmp house
 
 ros2 launch riggu_navigation localization.launch.py use_sim_time:=true rviz:=true \

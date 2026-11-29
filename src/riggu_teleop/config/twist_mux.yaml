@@ -1,6 +1,6 @@
 # twist_mux (TwistStamped in Jazzy). Output ~/cmd_vel_out is remapped by the launch file
 # (/cmd_vel_mux, or /cmd_vel_safe when the joystick bypasses the collision monitor).
-# Safety semantics (riggu_teleop/CLAUDE.md): estop 255 > joy 100 > nav 10.
+# Safety semantics (riggu_teleop/CLAUDE.md): estop 255 > joy 100 > keyboard 50 > nav 10.
 
 twist_mux:
   ros__parameters:
@@ -10,6 +10,10 @@ twist_mux:
         topic: cmd_vel_joy
         timeout: 0.25          # s; teleop_twist_joy publishes at 20 Hz while the deadman is held
         priority: 100
+      keyboard:
+        topic: cmd_vel_key     # teleop_twist_keyboard (`riggu teleop`, sim); publishes per key press
+        timeout: 0.5           # s; covers the terminal's key-repeat delay, <= cmd_vel_timeout
+        priority: 50
       nav:
         topic: cmd_vel_nav
         timeout: 0.5

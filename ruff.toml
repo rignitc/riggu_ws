@@ -1,0 +1,21 @@
+# ruff (riggu lint, VS Code, CI). Matches the ament_flake8 style the packages' linters
+# enforce: 99 columns, single quotes. ament_flake8/ament_pep257 stay authoritative in
+# colcon test; this is the fast editor/pre-commit check.
+line-length = 99
+target-version = "py312"
+extend-exclude = ["src/external", "build", "install", "log"]
+
+[lint]
+# ament_flake8's plugins: builtins (A), comprehensions (C4), quotes (Q), docstrings (D,
+# with ament_pep257's ignore list).
+select = ["E", "W", "F", "Q", "A", "C4", "D", "B006", "B008"]
+ignore = ["D100", "D101", "D102", "D103", "D104", "D105", "D106", "D107", "D203", "D212",
+          "D404"]
+
+[lint.flake8-quotes]
+inline-quotes = "single"
+multiline-quotes = "double"
+docstring-quotes = "double"
+
+[format]
+quote-style = "single"

@@ -65,6 +65,17 @@ Symptom → check → fix. Pi commands assume `source ~/riggu_ws/scripts/env.sh 
 | Robot hits low objects | The C1 scans one plane ~14 cm up | Known limitation; anything lower, matte black or glass is invisible |
 | A launch started over SSH won't stop | Background jobs ignore SIGINT | Start with `setsid`, stop with SIGTERM to the process group; SIGKILL a node stuck in shutdown |
 
+## riggu CLI and the dev container
+
+| Symptom | Check | Fix |
+|---|---|---|
+| A `riggu` command fails before doing anything | `./riggu doctor` | Follow its `fix:` lines |
+| `docker buildx` fails with `input/output error` | `ls -l /usr/local/lib/docker/cli-plugins` (Docker Desktop leftovers pointing at `/mnt/wsl/docker-desktop`) | `ln -s /usr/libexec/docker/cli-plugins/docker-buildx ~/.docker/cli-plugins/docker-buildx` |
+| `riggu robot …` fails in the devcontainer with no `~/.ssh` | The container predates the `~/.ssh` mount | Rebuild/restart the container (`scripts/docker_run.sh` writes the mount) |
+| A launch keeps running after its terminal closed | `./riggu shell`, `pgrep -af "ros2 launch"` | `pkill -INT -f "ros2 launch"`. `riggu` relays SIGINT/SIGHUP/SIGTERM into `docker exec`, but a killed (`-9`) client can't |
+| `riggu` exec'd into the wrong container | It picks the running `dev` container whose `/ws` is this checkout | Stop the other one, or `RIGGU_CONTEXT=container` inside a container |
+| A pre-commit hook blocks a commit in an old branch | The hook skips checkouts without `./riggu` | `riggu hooks uninstall` (hooks are shared by all worktrees) |
+
 ## Deploy and build
 
 - **Never source `/opt/ros/lyrical`** on the dev host. Build in the container (`scripts/docker_run.sh`).

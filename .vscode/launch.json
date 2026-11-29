@@ -1,0 +1,39 @@
+// Debugging needs Jazzy in the VS Code window: the devcontainer (Reopen in Container) or a native
+// Jazzy machine. Example: open src/riggu_teleop/riggu_teleop/stop_latch.py, set a breakpoint in
+// publish(), pick "Python: current file as a ROS node", F5.
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Python: current file as a ROS node",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${file}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "envFile": "${workspaceFolder}/.vscode/ros.env",
+      "preLaunchTask": "riggu: ROS env for the debugger"
+    },
+    {
+      "name": "Python: pytest current test file",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": [
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "${file}"
+      ],
+      "console": "integratedTerminal",
+      "envFile": "${workspaceFolder}/.vscode/ros.env",
+      "preLaunchTask": "riggu: ROS env for the debugger"
+    },
+    {
+      "name": "ROS: debug a launch file (current file)",
+      "type": "ros",
+      "request": "launch",
+      "target": "${file}"
+    }
+  ]
+}

@@ -22,6 +22,7 @@ services:
       - ..:/ws
     environment:
       QT_X11_NO_MITSHM: "1"
+      RIGGU_CONTAINER: "1"     # riggu CLI context detection (scripts/riggu_cli)
       RIGGU_HOST: ${RIGGU_HOST:-riggu.local}
       RIGGU_ZENOH_ENDPOINT: ${RIGGU_ZENOH_ENDPOINT:-}
     command: ["sleep", "infinity"]

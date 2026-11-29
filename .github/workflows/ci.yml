@@ -15,7 +15,24 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck --version && shellcheck scripts/*.sh
+      - run: shellcheck --version && shellcheck scripts/*.sh scripts/*.bash
+
+  # ruff (ruff.toml; same version as docker/Dockerfile) and the riggu CLI's own tests.
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install ruff==0.17.6 pytest
+      - run: ruff check --output-format github .
+      - run: python -m pytest -q scripts/riggu_cli/tests
+      - name: riggu runs on a bare host (no ROS, no Docker)
+        run: |
+          ./riggu > /dev/null
+          rc=0; ./riggu doctor --no-robot || rc=$?
+          test "$rc" -le 1   # 1 = checks failed (no image, not built); anything else is a crash
 
   build-test:
     runs-on: ubuntu-24.04

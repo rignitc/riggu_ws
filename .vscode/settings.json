@@ -1,0 +1,45 @@
+// Shared workspace settings. Personal settings go in your user settings.
+// Python paths point at Jazzy inside the devcontainer; formatting is manual (ruff, Shift+Alt+F)
+// so saving a file never reformats code the ament linters accept.
+{
+  "ros.distro": "jazzy",
+  "python.defaultInterpreterPath": "/usr/bin/python3",
+  "python.analysis.extraPaths": [
+    "/opt/ros/jazzy/lib/python3.12/site-packages",
+    "/opt/ros/jazzy/local/lib/python3.12/dist-packages",
+    "src/riggu_description"
+  ],
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": false
+  },
+  "C_Cpp.default.includePath": [
+    "/opt/ros/jazzy/include/**",
+    "${workspaceFolder}/install/*/include/**"
+  ],
+  "files.associations": {
+    "*.xacro": "xml",
+    "*.sdf": "xml",
+    "*.urdf": "xml",
+    "*.rviz": "yaml",
+    "*.repos": "yaml",
+    ".yamllint": "yaml"
+  },
+  "files.exclude": {
+    "build": true,
+    "install": true,
+    "log": true
+  },
+  "files.watcherExclude": {
+    "**/build/**": true,
+    "**/install/**": true,
+    "**/log/**": true,
+    "**/src/external/**": true
+  },
+  "search.exclude": {
+    "**/build": true,
+    "**/install": true,
+    "**/log": true,
+    "**/src/external": true
+  }
+}

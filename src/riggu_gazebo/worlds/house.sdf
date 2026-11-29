@@ -7,8 +7,11 @@
 -->
 <sdf version="1.9">
   <world name="house">
-    <physics name="1ms" type="ignored">
-      <max_step_size>0.001</max_step_size>
+    <!-- 5 ms step: gz publishes /clock every step, and each use_sim_time node pays for it
+         (1 ms: ~20 % of a host core per node). 200 Hz divides the IMU (100 Hz),
+         controller manager (50 Hz) and lidar (10 Hz) rates; odometry and Nav2 unchanged. -->
+    <physics name="5ms" type="ignored">
+      <max_step_size>0.005</max_step_size>
       <real_time_factor>1.0</real_time_factor>
     </physics>
 

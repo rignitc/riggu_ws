@@ -174,11 +174,18 @@ Done when:
 ## Phase 9 — Hardening and docs
 
 Tasks
-- CI: headless Gazebo smoke test (spawn, drive, odometry moves).
+- CI: headless Gazebo smoke test (spawn, drive, odometry moves): `riggu_gazebo/test/test_sim_smoke.py`, skipped unless `RIGGU_SIM_TEST=1`, its own CI step (software rendering).
+- Sim CPU: physics step 1 → 5 ms (`/clock` 200 Hz).
 - README quickstarts: Docker sim, native dev, Pi setup, daily robot use.
-- Docs: tuning notes, troubleshooting (zenoh connectivity, WSL mDNS, Bluetooth re-pairing).
-- **DriveLink gyro scale:** once [drivelink_v2#136](https://github.com/taruntom1/drivelink_v2/issues/136) lands, calibrate the scale on the board, drop `riggu_bringup/imu_scale` and `imu.gyro_z_scale`, and point the EKF's `imu0` back at `/imu`. Re-run the Phase 6 floor replay or square/spin to confirm.
-- Tag `v1.0`.
+- Docs: `docs/TUNING.md`, `docs/TROUBLESHOOTING.md` (zenoh connectivity, WSL mDNS, Bluetooth re-pairing, clocks, DriveLink, USB, Nav2).
+- Pi: drop the redundant `/etc/default/riggu-base` (`imu:=true`).
+- **DriveLink gyro scale (deferred past v1.0, user's choice; #136 still open):** once [drivelink_v2#136](https://github.com/taruntom1/drivelink_v2/issues/136) lands, calibrate the scale on the board, drop `riggu_bringup/imu_scale` and `imu.gyro_z_scale`, and point the EKF's `imu0` back at `/imu`. Re-run the Phase 6 floor replay or square/spin to confirm.
+- Tag `v1.0` (annotated, on the merge commit, with a GitHub release) after the PR is merged.
+
+Done when:
+- CI is green, including the Gazebo smoke step.
+- The sim drive, odometry and the Nav2 house tour behave the same after the step change.
+- The quickstarts work: Docker sim in the container; on the Pi, daily use without arming (riggu-base disarmed, Nav2 active on a saved map, laptop `remote` profile).
 
 ---
 
@@ -189,12 +196,12 @@ Tasks
 | `ros-jazzy-drivelink-*` arm64/amd64 availability, and the macro and plugin names | Phase 1: 0.2.1 on noble amd64 and arm64; macro `drivelink_diff_drive(name agent device token_file token left_joint left_label right_joint right_label imu_label)` in `drivelink_bringup/urdf/drivelink.ros2_control.xacro` |
 | RPLIDAR C1 support in apt `rplidar_ros` | Phase 1: apt 2.1.0 has no C1 support; Slamtec `sllidar_ros2` pinned in `riggu.repos` |
 | BNO055 yaw disturbed by motor magnets | Phase 6: wheels-up test stayed within 1.5°, but on the floor the heading drifted 3–6° on straights, so the default is gyro-only (`use_imu_orientation:=false`) |
-| BNO055 gyro scale 3.2 % fast | `riggu_bringup/imu_scale` stop-gap; firmware fix in drivelink_v2#136 (Phase 9) |
+| BNO055 gyro scale 3.2 % fast | `riggu_bringup/imu_scale` stop-gap (kept in v1.0); firmware fix in drivelink_v2#136, then drop the stop-gap |
 | Robot reachability and isolation | Tailscale share from a dedicated tailnet (Pi can't reach sharees). Offline fallback: hotspot + Windows `netsh portproxy`; re-run it if the Pi's hotspot IP changes |
 | Clock skew between Pi and laptop breaking RViz TF | chrony on the Pi; the laptop only visualises. WSL follows the Windows clock (chrony on `PHC0`), which ran 0.75 s slow on 2026-11-29 even after `w32tm /resync`: RViz goals still work (stamped in the past), zenoh logs rejected timestamps |
 | USB drops under motor load (2026-11-28: C1 port "disabled by hub (EMI?)", DriveLink CH343 re-enumerated) | Short shielded cables / ferrites, motor power wiring away from USB; sllidar respawns and `/dev/rplidar` follows; DriveLink link loss → hardware `unconfigured`, `recover` restores it disarmed |
 | Collision monitor `approach` polygon in doorways (Phase 7 sim): turning in place sweeps the footprint's rear corners (~0.35 m) into a 0.9 m door frame or a counter, and the monitor stops it | Phase 8: `approach` replaced by direction/speed velocity polygons (turning checks the footprint + 3 cm only); MPPI's `CostCritic` checks the full footprint |
-| Sim CPU: gz publishes `/clock` every 1 ms step, and every `use_sim_time` node takes ~20 % of a host core for it (Phase 8) | Sim-only; Pi profiling uses the real robot. Fix (e.g. a lower clock rate) in Phase 9 if sim runs get slow |
+| Sim CPU: gz publishes `/clock` every 1 ms step, and every `use_sim_time` node took ~20 % of a host core for it (Phase 8) | Phase 9: physics step 5 ms (`/clock` 200 Hz): sim stack ~450 % → ~175 % of a core, RTF 1.0, odometry and the Nav2 tour unchanged |
 | nav2 lifecycle bond (4 s) drops under host CPU starvation (Phase 7 sim, during a Docker Desktop start): the collision monitor shut down and `/cmd_vel_safe` stopped (fail-safe) | Phase 8: bonds off everywhere (user's choice); they also cost the Pi ~30 % CPU idle. A dead node's command stream stops and the drive times out |
 | Pi 5 CPU under SLAM + Nav2 | Phase 8 (2026-11-29): idle 18 % (AMCL) / 22 % (SLAM) of 4 cores after bonds off (was 50 %); navigating was ~70 % with bonds, so ~40 % expected; re-measure while driving |
 | Control loop stalls: Nav2/SLAM starting or stopping stalled the 50 Hz controller manager loop (DriveLink read up to 150 ms) and DriveLink's stale timeout dropped the hardware (fail-safe disarm; twice on 2026-11-29) | Phase 8: `riggu-base.service` `LimitRTPRIO=99`, so the loop runs SCHED_FIFO 50: 0 overruns over 4 Nav2 start/stop cycles. Possibly also the Phase 5 boot-time link loss |

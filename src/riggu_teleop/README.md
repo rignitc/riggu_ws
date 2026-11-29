@@ -1,6 +1,6 @@
 # riggu_teleop
 
-Manual override with a generic Bluetooth gamepad on the Pi: pad teleop, `twist_mux`, latching stop, pad arming. Included by `riggu_bringup/bringup.launch.py`; don't launch it on its own next to bringup.
+Manual override with a generic USB or Bluetooth gamepad on the Pi: pad teleop, `twist_mux`, latching stop, pad arming. Included by `riggu_bringup/bringup.launch.py`; don't launch it on its own next to bringup.
 
 | File | Purpose |
 |---|---|
@@ -49,7 +49,7 @@ bluetoothctl
 ls /dev/input/js*    # appears once connected
 ```
 
-Cheap clones that pair but never create an input device may need `ClassicBondedOnly=false` in `/etc/bluetooth/input.conf`, then `sudo systemctl restart bluetooth`.
+Cheap clones that pair but never create an input device may need `ClassicBondedOnly=false` in `/etc/bluetooth/input.conf`, then `sudo systemctl restart bluetooth`. Re-pairing and other pad problems: [docs/TROUBLESHOOTING.md](../../docs/TROUBLESHOOTING.md#gamepad).
 
 ## Mapping a new pad
 

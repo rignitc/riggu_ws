@@ -65,6 +65,8 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args \
 rviz2 -d "$(ros2 pkg prefix riggu_gazebo)/share/riggu_gazebo/rviz/sim.rviz"
 ```
 
+Knobs and their sources: [docs/TUNING.md](../../docs/TUNING.md); link loss, faults, USB drops: [docs/TROUBLESHOOTING.md](../../docs/TROUBLESHOOTING.md).
+
 **Calibration** (wheels on the floor, slow teleop, `wheel.radius` first):
 1. `calibrate_wheels straight 2.0`: Enter, drive straight to a tape-measured 2 m mark, Enter. Write `wheel.radius` to `riggu_description/config/robot.yaml` (`source: calibrated`, date in `note`) before step 2: the turns result uses it.
 2. `calibrate_wheels turns 10`: Enter, 10 full turns in place against a floor mark, Enter. Write `wheel.separation`.

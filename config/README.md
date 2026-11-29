@@ -9,6 +9,8 @@ Machine-level configuration that isn't part of a ROS package.
 | `udev/99-riggu.rules` | `/dev/rplidar` (C1, CP210x `10c4:ea60`). DriveLink (CH343 `1a86:55d3`) ships its own `/dev/drivelink/<serial>` |
 
 ## Zenoh profiles
+Connectivity problems: [docs/TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md#zenoh-connectivity).
+
 No config files: every profile uses rmw_zenoh's defaults (router listens on `tcp/[::]:7447`; sessions connect to `tcp/localhost:7447`; multicast scouting off), plus `ZENOH_CONFIG_OVERRIDE` set by `source scripts/env.sh <profile>`.
 
 | Profile | Where | Router | Override |

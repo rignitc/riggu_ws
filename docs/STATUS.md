@@ -14,6 +14,7 @@ Updated 2026-11-29. Next phase: **9** (in review); after merge: tag `v1.0`. Run 
 | 7 | Mapping and localisation | done | `phase/7-mapping` · [PR #9](https://github.com/taruntom1/riggu_ws/pull/9) |
 | 8 | Navigation | done | `phase/8-navigation` · [PR #10](https://github.com/taruntom1/riggu_ws/pull/10) |
 | 9 | Hardening and docs | review | `phase/9-hardening` · [PR #11](https://github.com/taruntom1/riggu_ws/pull/11) |
+| 10 | Developer experience | todo | `phase/10-dev-experience` |
 
 States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blocked`
 
@@ -98,3 +99,4 @@ States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blo
 - **Phase 9, gyro scale:** deferred past v1.0, drivelink_v2#136 still open (user's choice); `imu_scale` stays.
 - **Phase 9, robot:** no motion (user's choice). `/etc/default/riggu-base` removed (2026-11-29): base up disarmed, `/imu` 50 Hz, `/odometry/filtered` 30 Hz, `/scan` 10 Hz; Nav2 on `room1` active from the laptop `remote` profile, stopped cleanly with no link loss. The Pi reaches GitHub over HTTPS again.
 - **Phase 9, docs:** quickstarts in the root README; `docs/TUNING.md`, `docs/TROUBLESHOOTING.md`; "USB or Bluetooth gamepad" in REQUIREMENTS (user's OK).
+- **Phase 10, scope (user's choices, 2026-11-29):** audience is code contributors. A stdlib Python `riggu` CLI (`./riggu`, on PATH via `env.sh`) detects whether it's in the container, on the host or on the Pi. VS Code tasks call it. Keyboard teleop is a shared twist_mux input, but the CLI allows it in sim only. Robot commands launch on the Pi but never arm. The git hook is an opt-in plain hook. The walkthrough goes in `docs/GETTING_STARTED.md`, and the README stays terse.

@@ -187,6 +187,89 @@ Done when:
 - The sim drive, odometry and the Nav2 house tour behave the same after the step change.
 - The quickstarts work: Docker sim in the container; on the Pi, daily use without arming (riggu-base disarmed, Nav2 active on a saved map, laptop `remote` profile).
 
+## Phase 10 — Developer experience
+
+Goal: a new contributor goes from clone to a running sim, a change, a passing test and a PR without memorising commands. Each common task is a `riggu` command. VS Code tasks are a thin layer that calls it.
+
+Tasks
+- **`riggu` CLI:** `scripts/riggu` (entry) + `scripts/riggu_cli/` (one module per group: setup, build, sim, robot, dev).
+  - **Language and deps:** Python ≥ 3.12, stdlib only (argparse, subprocess), no pip install. It delegates to the existing scripts (`docker_run.sh`, `deploy.sh`, `save_map.sh`, `env.sh`) rather than replacing them.
+  - **Invocation:** a `riggu` symlink at the repo root, so `./riggu …` works right after clone. `env.sh` adds `scripts/` to PATH and sources bash completion.
+  - **Context auto-detect:**
+    - In the container or devcontainer, it runs directly.
+    - On the dev host, it re-runs itself in the container: it execs into a running `dev` container, otherwise it goes through `docker_run.sh`.
+    - On the Pi (native Jazzy, user `riggu`), it uses the `robot` profile.
+    - It refuses when `/opt/ros/lyrical` (or any non-Jazzy ROS) is sourced.
+  - **ROS environment:** commands that need ROS run as `bash -c 'source scripts/env.sh <profile> && …'`. The profile comes from the context: `sim` in the container, `remote` for `robot …` commands from the laptop, `robot` on the Pi.
+  - Every command has `--help`. `riggu` with no arguments lists the commands by group.
+- **Setup and first run**
+  - `setup`: on the host, `setup_host_tools.sh` (asks for sudo), build the image, then `deps`.
+  - `deps`: `vcs import` into `src/external/`, then rosdep (same keys as CI).
+  - `doctor`: checks and prints a fix for each failure:
+    - a non-Jazzy ROS sourced;
+    - Docker and the `docker` group;
+    - GPU and display detection;
+    - the image is present;
+    - `src/external/` is imported;
+    - the workspace is built;
+    - `ssh $RIGGU_HOST` works;
+    - zenoh at `$RIGGU_ZENOH_ENDPOINT` is reachable.
+
+    The robot checks are skipped with `--no-robot`.
+  - `shell`: an interactive container shell.
+- **Build and test**
+  - `build [pkg…]` (`--symlink-install`, with `--packages-up-to` for named packages) and `clean [pkg…]`.
+  - `test [pkg…] [--sim]` runs `colcon test` plus `test-result --verbose`. `--sim` adds `RIGGU_SIM_TEST=1`.
+  - `lint [--staged]`: ruff, shellcheck, xmllint and yamllint on changed or staged files. Without `--staged` it also runs the ament linters through `colcon test --ctest-args -L linter`.
+  - `ci`: the same steps as `.github/workflows/ci.yml` (shellcheck, ruff + pytest for `riggu_cli`, rosdep, build, test, the Gazebo smoke test), with `--display none --gpu software`.
+  - `hooks install`: an opt-in plain `pre-commit` hook (`riggu lint --staged`). It needs no new dependency and works in worktrees, because it resolves the hooks dir with `git rev-parse --git-path hooks`.
+- **Simulation and navigation (sim profile)**
+  - `sim [--headless] [--world W]` runs `sim.launch.py`.
+  - `slam` runs SLAM in sim. `nav --map NAME|PATH` runs navigation with a committed map (`house`) or a path.
+  - `rviz [nav|slam|model]` opens the matching RViz config.
+  - `map save <name>` calls `save_map.sh`.
+  - `teleop` runs keyboard driving through `teleop_twist_keyboard` (`stamped:=true`) → `/cmd_vel_key`.
+    - It refuses outside the `sim` profile (user's choice). Real driving stays on the pad.
+    - Shared `twist_mux.yaml` gets a new `keyboard` input: priority 50 (joy 100 > keyboard > nav 10), timeout 0.5 s. It sits behind the collision monitor in the default wiring.
+    - `/cmd_vel_key` is added to the cross-cutting topic list, and `teleop_twist_keyboard` to the dev image only (like `rviz2`).
+- **Robot operations (from the laptop over SSH/zenoh, or on the Pi)**
+  - `robot deploy` calls `deploy.sh --remote`.
+  - `robot ssh`, `robot status`, `robot logs [-f]`, `robot restart` (`riggu-base`).
+  - `robot rviz [nav|slam] [--offline]`: the `remote` profile. `--offline` uses `tcp/127.0.0.1:17447`.
+  - `robot slam`, `robot nav --map NAME`: they start the launch on the Pi in a detached `tmux` session and ask y/N first. `robot stop` ends it.
+  - `robot map save <name>` runs on the Pi. `robot map fetch <name>` copies `~/riggu_maps/<name>.*` to the laptop.
+  - Nothing arms DriveLink, sends goals or starts waypoint tours. Arming stays on the pad (user's choice).
+- **Contributor helpers**
+  - `new <pkg> [--python]` scaffolds a package that follows `src/CLAUDE.md`:
+    - `ament_cmake` (`ament_cmake_python` for `--python`);
+    - a `launch/<pkg>.launch.py` stub that declares `use_sim_time`;
+    - `config/<pkg>.yaml`;
+    - `ament_lint_auto`;
+    - the license header;
+    - a terse `README.md` and `CLAUDE.md`.
+  - `pr`: refuses on `main` or with a dirty tree, then runs `lint` and `test`, pushes the branch and runs `gh pr create --fill` against `main`. It never merges or pushes to `main`.
+- **VS Code (`.vscode/`, committed)**
+  - `tasks.json`: one task per common command, each calling `./riggu`. `inputs` pickers for package (from `colcon list -n`), map and RViz config. The default build task is `riggu build` and the default test task is `riggu test`.
+  - `launch.json`: debug a Python node (`debugpy`, run inside the container) and a launch file (`vscode-ros` `"request": "launch"`).
+  - `settings.json`: `python.analysis.extraPaths` and C++ include paths for `/opt/ros/jazzy` and `install/`, ruff as the Python formatter, and `files.exclude` for `build/`, `install/` and `log/`.
+  - `extensions.json` recommends the same extensions as `.devcontainer/devcontainer.json`, plus ruff.
+- **CI:** a `python` job next to `shellcheck`: ruff on `scripts/riggu_cli/` and `src/`, and pytest for `scripts/riggu_cli/tests/` (argument parsing, context detection, the Lyrical refusal, the profile choice). shellcheck also covers the hook script.
+- **Docs**
+  - `docs/GETTING_STARTED.md`: a beginner-paced walkthrough of prerequisites → `./riggu setup` → `doctor` → `build` → `sim` + `teleop` → `nav` → make a change (edit a param, add a package with `new`) → `test` / `lint` → `pr`. Each step gives both the `riggu` command and the VS Code task. A short robot section covers deploy, status, logs, remote RViz and the safety rules.
+  - The root README stays terse: quickstarts switch to `riggu` commands and link the guide.
+  - `scripts/README.md` and `CLAUDE.md` list `riggu`.
+  - `riggu_teleop/README.md` covers the keyboard input.
+
+Done when:
+- On a fresh clone, from the WSL host, `./riggu setup && ./riggu build && ./riggu sim` brings up Gazebo + RViz. The same tasks run in the devcontainer.
+- `./riggu doctor` passes on this machine, and names each failure with its fix when it's broken on purpose: Lyrical sourced, no image, no `src/external/`, Pi unreachable.
+- In sim, `riggu teleop` drives the robot. The pad beats the keyboard, the estop lock zeroes it, and a keyboard command toward a wall is stopped by the collision monitor.
+- `./riggu ci` passes locally, and the new CI `python` job is green.
+- Every VS Code task runs. A breakpoint is hit in a Python node (`stop_latch`) under the debug config.
+- `riggu new demo_pkg --python && riggu build demo_pkg && riggu test demo_pkg` passes (scratch, not committed).
+- On the robot: `robot deploy`, `status`, `logs`, `rviz`, `map fetch` work, and `robot nav --map room1` starts Nav2 disarmed after its prompt. No motion.
+- `docs/GETTING_STARTED.md` can be followed end to end from a fresh clone.
+
 ---
 
 ## Risks and open checks

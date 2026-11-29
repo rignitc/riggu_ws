@@ -69,7 +69,9 @@ bt_navigator:
     odom_topic: /odometry/filtered
     transform_tolerance: 0.3
     bt_loop_duration: 10
-    default_server_timeout: 20
+    # ms for a BT action node to get its goal acknowledged. Nav2's 20 ms aborted goals on the
+    # Pi (rmw_zenoh under load: "Timed out ... acknowledge goal request for compute_path_to_pose").
+    default_server_timeout: 200
     wait_for_service_timeout: 1000
     action_server_result_timeout: 900.0
     navigators: [navigate_to_pose, navigate_through_poses]

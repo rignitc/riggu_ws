@@ -17,7 +17,7 @@ slam_toolbox online async: /scan + odom TF -> /map and map -> odom.
 
 Runs next to riggu_bringup (which owns odom -> base_footprint through the EKF).
 Laser range limits come from riggu_description robot.yaml (lidar.range_min/max).
-Lifecycle: nav2 lifecycle_manager_slam (autostart, bond), like the other Nav2 nodes.
+Lifecycle: nav2 lifecycle_manager_slam (autostart, no bond), like the other Nav2 nodes.
 Save the map with scripts/save_map.sh <name>.
 """
 
@@ -49,6 +49,7 @@ def slam(context, use_sim_time):
         Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
              name='lifecycle_manager_slam', output='screen',
              parameters=[{'node_names': ['slam_toolbox'], 'autostart': True,
+                          'bond_timeout': 0.0,
                           'use_sim_time': use_sim_time}]),
     ]
 

@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""bringup.launch.py: drive inactive on real, imu:=false, cmd_vel chain, footprint, EKF."""
+"""bringup.launch.py: drive inactive on real, imu:=false, cmd_vel chain, monitor polygons, EKF."""
 
 import importlib.util
 from pathlib import Path
@@ -107,17 +107,77 @@ def test_recover_never_arms(imu, expected):
     assert recovery == expected
 
 
-def test_footprint_encloses_chassis_and_wheels():
+MONITOR_YAML = PKG / 'config' / 'collision_monitor.yaml'
+
+
+def polygons():
+    config = yaml.safe_load(MONITOR_YAML.read_text())
     robot = yaml.safe_load(ROBOT_YAML.read_text())
-    poly = bringup.footprint(robot, 0.0)
+    points = bringup.monitor_polygons(robot, config)
+    return ({k: yaml.safe_load(v) for k, v in points.items()},
+            config['riggu_footprint']['ros__parameters'], robot)
+
+
+def extent(poly):
     xs, ys = [p[0] for p in poly], [p[1] for p in poly]
-    wheel_y = robot['wheel']['separation']['value'] / 2 + robot['wheel']['width']['value'] / 2
-    assert max(ys) == pytest.approx(-min(ys))
-    assert max(ys) >= wheel_y and max(ys) >= robot['chassis']['width']['value'] / 2
-    assert max(xs) >= robot['wheel']['radius']['value']  # axle at x = 0, near the front
-    assert max(xs) - min(xs) == pytest.approx(robot['chassis']['length']['value'])
-    grown = bringup.footprint(robot, 0.05)
-    assert grown[0][0] == pytest.approx(poly[0][0] + 0.05)
+    return max(xs), min(xs), max(ys), min(ys)
+
+
+def test_monitor_polygons_cover_every_sub_polygon():
+    """Every velocity sub-polygon in the yaml gets points from the launch, and no more."""
+    p = yaml.safe_load(MONITOR_YAML.read_text())['collision_monitor']['ros__parameters']
+    assert p['polygons'] == ['Stop', 'Slowdown']
+    assert 'FootprintApproach' not in p
+    expected = set()
+    for name in p['polygons']:
+        assert p[name]['type'] == 'velocity_polygon' and not p[name]['holonomic']
+        assert 'points' not in p[name]
+        expected |= {f'{name}.{sub}.points' for sub in p[name]['velocity_polygons']}
+    assert set(polygons()[0]) == expected
+
+
+def test_monitor_bins_cover_every_command():
+    """The turn bin comes first (its range holds 0); the bins tile -10..10 m/s, no gap."""
+    p = yaml.safe_load(MONITOR_YAML.read_text())['collision_monitor']['ros__parameters']
+    for name in p['polygons']:
+        subs = p[name]['velocity_polygons']
+        assert subs[0] == 'turn'
+        assert p[name]['turn']['linear_min'] < 0 < p[name]['turn']['linear_max'] <= 0.05
+        ranges = sorted((p[name][s]['linear_min'], p[name][s]['linear_max']) for s in subs[1:])
+        assert ranges[0][0] <= -1.0 and ranges[-1][1] >= 1.0
+        for (_, high), (low, _) in zip(ranges, ranges[1:]):
+            assert low <= high
+        for sub in subs:
+            assert p[name][sub]['theta_min'] <= -2.0 and p[name][sub]['theta_max'] >= 2.0
+
+
+def test_monitor_stop_zone_is_the_stopping_distance():
+    """Stop grows toward travel by v*latency + v^2/2a at the bin's top speed; turn doesn't."""
+    points, grow, robot = polygons()
+    vmax = robot['limits']['max_linear_velocity']['value']
+    decel = robot['limits']['max_linear_accel']['value']
+    turn = extent(points['Stop.turn.points'])
+    for sub, speed in (('forward_slow', 0.15), ('forward_mid', 0.30), ('forward_fast', vmax)):
+        fwd = extent(points[f'Stop.{sub}.points'])
+        reach = speed * grow['latency'] + speed ** 2 / (2 * decel)
+        assert fwd[0] == pytest.approx(turn[0] + reach, abs=1e-4)
+        assert fwd[1:] == pytest.approx(turn[1:], abs=1e-4)  # nothing behind or aside
+        back = extent(points[f'Stop.{sub.replace("forward", "backward")}.points'])
+        assert back[1] == pytest.approx(turn[1] - reach, abs=1e-4)
+        assert back[0] == pytest.approx(turn[0], abs=1e-4)
+    # full speed (0.5 m/s): the zone a sudden obstacle needs (Phase 8 sim)
+    assert extent(points['Stop.forward_fast.points'])[0] - turn[0] >= 0.2
+
+
+def test_monitor_slowdown_reaches_past_stop():
+    points, grow, _ = polygons()
+    for sub in ('forward_slow', 'forward_mid', 'forward_fast'):
+        stop, slow = extent(points[f'Stop.{sub}.points']), extent(points[f'Slowdown.{sub}.points'])
+        assert slow[0] == pytest.approx(stop[0] + grow['slowdown_ahead'], abs=1e-4)
+        assert slow[2] == pytest.approx(stop[2] + grow['slowdown_side'], abs=1e-4)
+    turn = extent(points['Slowdown.turn.points'])
+    assert turn[0] - extent(points['Stop.turn.points'])[0] == pytest.approx(
+        grow['slowdown_side'], abs=1e-4)
 
 
 def chain(mode, check_joy, joy='auto', arm='auto'):
@@ -146,6 +206,16 @@ def test_chain_through_collision_monitor(mode, pad):
     assert params['cmd_vel_in_topic'] == '/cmd_vel_mux'
     assert params['cmd_vel_out_topic'] == '/cmd_vel_safe'
     assert ('scan.source_timeout' in params) == (mode == 'mock')
+    assert 'Stop.forward_fast.points' in params and 'Slowdown.turn.points' in params
+
+
+def test_collision_monitor_has_no_bond():
+    """A bond lost under CPU load shut the monitor down; it runs without one."""
+    config = yaml.safe_load((PKG / 'config' / 'collision_monitor.yaml').read_text())
+    assert config['collision_monitor']['ros__parameters']['bond_heartbeat_period'] == 0.0
+    text = (PKG / 'launch' / 'bringup.launch.py').read_text()
+    assert "'node_names': ['collision_monitor'], 'autostart': True,\n" \
+           "                          'bond_timeout': 0.0," in text
 
 
 def test_joy_bypass_moves_monitor_to_nav():

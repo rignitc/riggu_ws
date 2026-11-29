@@ -13,6 +13,10 @@ User=@USER@
 Environment=RIGGU_BRINGUP_ARGS=
 EnvironmentFile=-/etc/default/riggu-base
 ExecStart=/bin/bash -c 'source @WS@/scripts/env.sh robot && exec ros2 launch riggu_bringup bringup.launch.py mode:=real $RIGGU_BRINGUP_ARGS'
+# Lets the controller manager run its loop SCHED_FIFO (its default thread_priority 50).
+# Without it, Nav2 starting or stopping stalled the 50 Hz loop for up to 150 ms and
+# DriveLink's stale-sample timeout dropped the hardware (Phase 8, on the Pi).
+LimitRTPRIO=99
 KillSignal=SIGINT
 TimeoutStopSec=20
 Restart=on-failure

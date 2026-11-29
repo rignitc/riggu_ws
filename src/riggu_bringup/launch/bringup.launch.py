@@ -49,6 +49,7 @@ from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, Pyth
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
+from riggu_description import robot as robot_yaml
 import xacro
 import yaml
 
@@ -153,15 +154,43 @@ def gyro_z_scale(context):
         return float(yaml.safe_load(f)['imu']['gyro_z_scale']['value'])
 
 
-def footprint(robot, margin):
-    """Footprint polygon (base_footprint, axle at x=0) around chassis and wheels."""
-    def v(group, key):
-        return robot[group][key]['value']
-    front = max(v('chassis', 'axle_from_front'), v('wheel', 'radius')) + margin
-    rear = v('chassis', 'axle_from_front') - v('chassis', 'length') - margin
-    half = max(v('chassis', 'width') / 2.0,
-               v('wheel', 'separation') / 2.0 + v('wheel', 'width') / 2.0) + margin
-    return [[front, half], [front, -half], [rear, -half], [rear, half]]
+def stop_distance(speed, latency, decel):
+    """Distance to stop from speed: travel during latency, then constant decel."""
+    return speed * latency + speed * speed / (2.0 * decel)
+
+
+def monitor_polygons(robot, config):
+    """
+    Collision monitor velocity sub-polygon points from robot.yaml and collision_monitor.yaml.
+
+    Each sub-polygon is a speed bin. A bin moving forward (backward) grows the footprint +
+    margin ahead (behind) by the stopping distance at its top speed, capped at the robot's
+    max speed; a slowdown polygon adds slowdown_ahead and slowdown_side. The turn bin
+    (range across 0) grows only a slowdown polygon, by slowdown_side all round.
+    Returns {'<Polygon>.<bin>.points': '[[x, y], ...]'}.
+    """
+    monitor = config['collision_monitor']['ros__parameters']
+    grow = config['riggu_footprint']['ros__parameters']
+    vmax = float(robot_yaml.value(robot, 'limits', 'max_linear_velocity'))
+    decel = float(robot_yaml.value(robot, 'limits', 'max_linear_accel'))
+    points = {}
+    for name in monitor['polygons']:
+        slow = monitor[name]['action_type'] == 'slowdown'
+        for sub in monitor[name]['velocity_polygons']:
+            low, high = monitor[name][sub]['linear_min'], monitor[name][sub]['linear_max']
+            if low < 0.0 < high:
+                side = grow['slowdown_side'] if slow else 0.0
+                shape = {'ahead': side, 'behind': side, 'side': side}
+            else:
+                speed = min(high if high > 0.0 else -low, vmax)
+                reach = stop_distance(speed, grow['latency'], decel)
+                if slow:
+                    reach += grow['slowdown_ahead']
+                shape = {'ahead' if high > 0.0 else 'behind': reach,
+                         'side': grow['slowdown_side'] if slow else 0.0}
+            points[f'{name}.{sub}.points'] = robot_yaml.polygon_string(
+                robot_yaml.footprint(robot, grow['margin'], **shape))
+    return points
 
 
 def cmd_vel_chain(context, use_sim_time):
@@ -175,14 +204,11 @@ def cmd_vel_chain(context, use_sim_time):
 
     config = arg('collision_monitor_config')
     with open(config, encoding='utf-8') as f:
-        margin = yaml.safe_load(f)['riggu_footprint']['ros__parameters']['margin']
-    with open(arg('robot_config'), encoding='utf-8') as f:
-        robot = yaml.safe_load(f)
-    points = ', '.join(f'[{x:.4f}, {y:.4f}]' for x, y in footprint(robot, margin))
+        monitor_config = yaml.safe_load(f)
     monitor = {
         'cmd_vel_in_topic': '/cmd_vel_mux' if check_joy else '/cmd_vel_nav',
         'cmd_vel_out_topic': '/cmd_vel_safe' if check_joy else '/cmd_vel_nav_checked',
-        'FootprintApproach.points': f'[{points}]',
+        **monitor_polygons(robot_yaml.load(arg('robot_config')), monitor_config),
         'use_sim_time': use_sim_time,
     }
     if mode == 'mock':  # no lidar: don't treat the missing /scan as a stop
@@ -202,6 +228,7 @@ def cmd_vel_chain(context, use_sim_time):
         Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
              name='lifecycle_manager_collision_monitor',
              parameters=[{'node_names': ['collision_monitor'], 'autostart': True,
+                          'bond_timeout': 0.0,
                           'use_sim_time': use_sim_time}],
              output='screen'),
     ]

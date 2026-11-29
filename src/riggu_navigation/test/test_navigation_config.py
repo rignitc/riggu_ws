@@ -12,9 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Static checks: slam_toolbox / AMCL config, launch lidar range, sim reference map."""
+"""Static checks: slam_toolbox / AMCL / Nav2 config, launch wiring, sim reference map."""
 
 import importlib.util
+import math
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
@@ -92,3 +93,132 @@ def test_sim_reference_map():
         width, height = (int(v) for v in line.split())
     assert width * meta['resolution'] >= 10.0
     assert height * meta['resolution'] >= 8.0
+
+
+@pytest.fixture
+def nav2():
+    """navigation.launch.py's merged Nav2 params (nav2_params.yaml + robot.yaml)."""
+    context = LaunchContext()
+    context.launch_configurations.update({
+        'params_file': str(PKG / 'config' / 'nav2_params.yaml'),
+        'robot_config': str(ROBOT_YAML)})
+    return launch_module('navigation').nav2_params(context)
+
+
+def ros(params, *path):
+    """params[path...]['ros__parameters']."""
+    for key in path:
+        params = params[key]
+    return params['ros__parameters']
+
+
+def test_nav2_plugins(nav2):
+    """Smac 2D planner, MPPI DiffDrive controller, default BTs, stamped twists."""
+    assert ros(nav2, 'planner_server')['GridBased']['plugin'] == \
+        'nav2_smac_planner::SmacPlanner2D'
+    follow = ros(nav2, 'controller_server')['FollowPath']
+    assert follow['plugin'] == 'nav2_mppi_controller::MPPIController'
+    assert follow['motion_model'] == 'DiffDrive'
+    assert ros(nav2, 'controller_server')['controller_frequency'] == pytest.approx(20.0)
+    assert follow['model_dt'] == pytest.approx(1.0 / 20.0)
+    assert follow['batch_size'] <= 1000  # Pi 5
+    bt = ros(nav2, 'bt_navigator')
+    assert 'default_nav_to_pose_bt_xml' not in bt  # Nav2 default BT with recoveries
+    for node in ('controller_server', 'behavior_server', 'velocity_smoother'):
+        assert ros(nav2, node)['enable_stamped_cmd_vel'] is True
+
+
+def test_nav2_frames(nav2):
+    """REP-105: map/odom, base_footprint everywhere; odometry from the EKF."""
+    assert ros(nav2, 'global_costmap', 'global_costmap')['global_frame'] == 'map'
+    assert ros(nav2, 'local_costmap', 'local_costmap')['global_frame'] == 'odom'
+    for path in (('global_costmap', 'global_costmap'), ('local_costmap', 'local_costmap'),
+                 ('bt_navigator',), ('behavior_server',)):
+        assert ros(nav2, *path)['robot_base_frame'] == 'base_footprint'
+    for node in ('bt_navigator', 'controller_server', 'velocity_smoother'):
+        assert ros(nav2, node)['odom_topic'] == '/odometry/filtered'
+
+
+def test_nav2_limits_from_robot_yaml(nav2, robot):
+    """MPPI and the velocity smoother take speed/accel limits from robot.yaml."""
+    lim = {k: v['value'] for k, v in robot['limits'].items()}
+    follow = ros(nav2, 'controller_server')['FollowPath']
+    assert follow['vx_max'] == lim['max_linear_velocity']
+    assert follow['wz_max'] == lim['max_angular_velocity']
+    assert follow['ax_max'] == lim['max_linear_accel'] == -follow['ax_min']
+    assert follow['az_max'] == lim['max_angular_accel']
+    assert -lim['max_linear_velocity'] <= follow['vx_min'] < 0
+    smoother = ros(nav2, 'velocity_smoother')
+    assert smoother['max_velocity'] == [lim['max_linear_velocity'], 0.0,
+                                        lim['max_angular_velocity']]
+    assert smoother['min_velocity'] == [-v for v in smoother['max_velocity']]
+    assert smoother['max_accel'] == [lim['max_linear_accel'], 0.0, lim['max_angular_accel']]
+    assert smoother['max_decel'] == [-a for a in smoother['max_accel']]
+    raw = load(PKG / 'config' / 'nav2_params.yaml')  # not repeated in the yaml
+    assert 'vx_max' not in raw['controller_server']['ros__parameters']['FollowPath']
+    assert 'max_velocity' not in raw['velocity_smoother']['ros__parameters']
+
+
+def test_nav2_costmaps(nav2, robot):
+    """Footprint from robot.yaml, scan min range from the C1, inflation > circumradius."""
+    from riggu_description import robot as robot_yaml
+    poly = robot_yaml.footprint(robot)
+    circumradius = max(math.hypot(x, y) for x, y in poly)
+    range_min, range_max = (robot['lidar'][k]['value'] for k in ('range_min', 'range_max'))
+    raw = load(PKG / 'config' / 'nav2_params.yaml')
+    for name in ('local_costmap', 'global_costmap'):
+        p = ros(nav2, name, name)
+        flat = [v for point in yaml.safe_load(p['footprint']) for v in point]
+        assert flat == pytest.approx([v for point in poly for v in point], abs=1e-4)
+        assert 'footprint' not in raw[name][name]['ros__parameters']
+        assert 'robot_radius' not in p
+        scan = p['obstacle_layer']['scan']
+        assert scan['topic'] == '/scan'
+        assert scan['obstacle_min_range'] == scan['raytrace_min_range'] == range_min
+        assert scan['obstacle_max_range'] <= scan['raytrace_max_range'] <= range_max
+        assert p['inflation_layer']['inflation_radius'] > circumradius
+    assert ros(nav2, 'global_costmap', 'global_costmap')['plugins'][0] == 'static_layer'
+
+
+def test_navigation_launch_remaps_into_twist_mux():
+    """controller/behaviours -> smoother -> /cmd_vel_nav; nothing reaches /cmd_vel_safe."""
+    nav = launch_module('navigation')
+    assert nav.NAV_OUT == '/cmd_vel_nav'
+    text = (PKG / 'launch' / 'navigation.launch.py').read_text()
+    assert "/cmd_vel_safe'" not in text
+    assert "('cmd_vel_smoothed', NAV_OUT)" in text
+    assert 'collision_monitor' not in nav.LIFECYCLE_NODES  # riggu_bringup owns it
+
+
+def test_navigation_requires_map_without_slam():
+    """slam:=false and no map:= fails at launch."""
+    context = LaunchContext()
+    context.launch_configurations.update({'slam': 'false', 'map': '',
+                                          'robot_config': str(ROBOT_YAML),
+                                          'params_file': 'x.yaml'})
+    with pytest.raises(RuntimeError, match='map:='):
+        launch_module('navigation').localisation(context, 'false')
+
+
+@pytest.mark.parametrize('name', ['navigation', 'localization', 'slam'])
+def test_lifecycle_managers_have_no_bond(name):
+    """/bond heartbeats cost the Pi ~30 % CPU; every manager here runs without bonds."""
+    text = (PKG / 'launch' / f'{name}.launch.py').read_text()
+    assert text.count("'autostart': True") == text.count("'bond_timeout': 0.0") == 1
+
+
+def test_lifecycle_nodes_send_no_bond_heartbeat(nav2):
+    assert launch_module('navigation').NO_BOND == {'bond_heartbeat_period': 0.0}
+    assert '**NO_BOND}' in (PKG / 'launch' / 'navigation.launch.py').read_text()
+    text = (PKG / 'launch' / 'localization.launch.py').read_text()
+    assert text.count("'bond_heartbeat_period': 0.0") == 2  # map_server, amcl
+    # A `/**` block here would put the launches' `/**` overrides (map path) first, and lose.
+    assert '/**' not in nav2
+
+
+def test_merge_is_deep():
+    nav = launch_module('navigation')
+    base = {'a': {'b': 1, 'c': {'d': 2}}, 'e': 3}
+    out = nav.merge(base, {'a': {'c': {'f': 4}}, 'e': 5})
+    assert out == {'a': {'b': 1, 'c': {'d': 2, 'f': 4}}, 'e': 5}
+    assert base['a']['c'] == {'d': 2}

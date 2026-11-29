@@ -1,10 +1,23 @@
 # Nav2 params for riggu, shared by sim and real (use_sim_time comes from the launch).
-# Phase 7: localisation (map_server + AMCL). Phase 8 adds the planner, controller,
-# smoother and costmaps.
+# localization.launch.py: map_server + AMCL. navigation.launch.py: everything else below.
 #
-# Set by the launch, not here:
-#   map_server.yaml_filename         launch arg `map`
-#   amcl.laser_min_range/max_range   riggu_description robot.yaml lidar.range_min/max
+# Set by the launches from riggu_description robot.yaml, not here:
+#   map_server.yaml_filename                     launch arg `map`
+#   amcl.laser_min_range/max_range               lidar.range_min/max
+#   {local,global}_costmap.footprint             chassis + wheels (riggu_description.robot)
+#   {local,global}_costmap.*.scan.*_min_range    lidar.range_min
+#   controller_server.FollowPath.vx_max/wz_max   limits.max_linear/angular_velocity
+#   controller_server.FollowPath.ax_max/ax_min/az_max, velocity_smoother.max_velocity/
+#   min_velocity/max_accel/max_decel             limits.*
+#
+# cmd_vel: controller_server and behavior_server -> /cmd_vel_nav_raw -> velocity_smoother
+#   -> /cmd_vel_nav -> twist_mux (riggu_teleop) -> collision_monitor (riggu_bringup).
+# Every Twist is stamped (enable_stamped_cmd_vel), like the rest of the chain.
+
+# Lifecycle bonds are off; the launches set bond_heartbeat_period / bond_timeout (NO_BOND).
+# Never add a `/**` section here: rcl applies blocks in order of first appearance, so it
+# would put the launches' own `/**` overrides (map_server.yaml_filename) before the
+# node sections below, and those would win.
 
 map_server:
   ros__parameters:
@@ -53,3 +66,278 @@ amcl:
     beam_skip_distance: 0.5
     beam_skip_error_threshold: 0.9
     beam_skip_threshold: 0.3
+
+bt_navigator:
+  ros__parameters:
+    global_frame: map
+    robot_base_frame: base_footprint
+    odom_topic: /odometry/filtered
+    transform_tolerance: 0.3
+    bt_loop_duration: 10
+    # ms for a BT action node to get its goal acknowledged. Nav2's 20 ms aborted goals on the
+    # Pi (rmw_zenoh under load: "Timed out ... acknowledge goal request for compute_path_to_pose").
+    default_server_timeout: 200
+    wait_for_service_timeout: 1000
+    action_server_result_timeout: 900.0
+    navigators: [navigate_to_pose, navigate_through_poses]
+    navigate_to_pose:
+      plugin: nav2_bt_navigator::NavigateToPoseNavigator
+    navigate_through_poses:
+      plugin: nav2_bt_navigator::NavigateThroughPosesNavigator
+    # Default BTs (replanning at 1 Hz + recovery: clear costmaps, spin, wait, back up):
+    # nav2_bt_navigator navigate_{to,through}_pose(s)_w_replanning_and_recovery.xml
+    error_code_names: [compute_path_error_code, follow_path_error_code]
+
+controller_server:
+  ros__parameters:
+    controller_frequency: 20.0
+    costmap_update_timeout: 0.30
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    enable_stamped_cmd_vel: true
+    use_realtime_priority: false
+    odom_topic: /odometry/filtered
+    progress_checker_plugins: [progress_checker]
+    goal_checker_plugins: [general_goal_checker]
+    controller_plugins: [FollowPath]
+    progress_checker:
+      plugin: nav2_controller::SimpleProgressChecker
+      required_movement_radius: 0.5
+      movement_time_allowance: 10.0
+    general_goal_checker:
+      plugin: nav2_controller::SimpleGoalChecker
+      stateful: true
+      xy_goal_tolerance: 0.15
+      yaw_goal_tolerance: 0.25
+    FollowPath:
+      plugin: nav2_mppi_controller::MPPIController
+      motion_model: DiffDrive
+      # Pi 5 sizing: 1000 x 40 steps (2 s horizon at model_dt = 1 / controller_frequency)
+      batch_size: 1000
+      time_steps: 40
+      model_dt: 0.05
+      iteration_count: 1
+      prune_distance: 1.5
+      transform_tolerance: 0.1
+      temperature: 0.3
+      gamma: 0.015
+      vx_min: -0.25           # reverse only as a short manoeuvre (vx_max from the launch)
+      vx_std: 0.2
+      wz_std: 0.4
+      visualize: false        # on the Pi; set true in RViz debugging sessions
+      regenerate_noises: false
+      TrajectoryVisualizer:
+        trajectory_step: 5
+        time_step: 3
+      critics: [ConstraintCritic, CostCritic, GoalCritic, GoalAngleCritic, PathAlignCritic,
+                PathFollowCritic, PathAngleCritic, PreferForwardCritic]
+      ConstraintCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 4.0
+      GoalCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 1.4
+      GoalAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.0
+        threshold_to_consider: 0.5
+      PreferForwardCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 0.5
+      CostCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.81
+        near_collision_cost: 253
+        critical_cost: 300.0
+        # Rectangular, axle at the front: an in-place turn swings the rear corners out,
+        # so check the whole footprint, not the centre point.
+        consider_footprint: true
+        collision_cost: 1000000.0
+        near_goal_distance: 1.0
+        trajectory_point_step: 2
+      PathAlignCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 14.0
+        max_path_occupancy_ratio: 0.05
+        trajectory_point_step: 4
+        threshold_to_consider: 0.5
+        offset_from_furthest: 20
+        use_path_orientations: false
+      PathFollowCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        offset_from_furthest: 5
+        threshold_to_consider: 1.4
+      PathAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 2.0
+        offset_from_furthest: 4
+        threshold_to_consider: 0.5
+        max_angle_to_furthest: 1.0
+        mode: 0
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      global_frame: odom
+      robot_base_frame: base_footprint
+      transform_tolerance: 0.3
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      rolling_window: true
+      width: 3
+      height: 3
+      resolution: 0.05
+      footprint_padding: 0.01
+      plugins: [obstacle_layer, inflation_layer]
+      obstacle_layer:
+        plugin: nav2_costmap_2d::ObstacleLayer
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: LaserScan
+          marking: true
+          clearing: true
+          inf_is_valid: true      # C1/gz report no return as inf: clear to raytrace_max_range
+          max_obstacle_height: 2.0
+          obstacle_max_range: 2.5
+          raytrace_max_range: 3.0
+      inflation_layer:
+        plugin: nav2_costmap_2d::InflationLayer
+        # > circumscribed radius (~0.31 m) for CostCritic's footprint checks; the cost
+        # falls off fast enough that 0.9 m doorways stay cheap at their centre
+        inflation_radius: 0.55
+        cost_scaling_factor: 4.0
+      always_send_full_costmap: true
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      global_frame: map
+      robot_base_frame: base_footprint
+      transform_tolerance: 0.3
+      # map -> odom only exists once AMCL has a pose (RViz 2D Pose Estimate): wait for
+      # it instead of aborting the Nav2 bring-up after the default 60 s
+      initial_transform_timeout: 600.0
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      resolution: 0.05
+      track_unknown_space: true
+      footprint_padding: 0.01
+      plugins: [static_layer, obstacle_layer, inflation_layer]
+      static_layer:
+        plugin: nav2_costmap_2d::StaticLayer
+        map_subscribe_transient_local: true
+      obstacle_layer:
+        plugin: nav2_costmap_2d::ObstacleLayer
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: LaserScan
+          marking: true
+          clearing: true
+          inf_is_valid: true
+          max_obstacle_height: 2.0
+          obstacle_max_range: 2.5
+          raytrace_max_range: 3.0
+      inflation_layer:
+        plugin: nav2_costmap_2d::InflationLayer
+        inflation_radius: 0.55
+        cost_scaling_factor: 4.0
+      always_send_full_costmap: true
+
+planner_server:
+  ros__parameters:
+    expected_planner_frequency: 20.0
+    costmap_update_timeout: 1.0
+    planner_plugins: [GridBased]
+    GridBased:
+      plugin: nav2_smac_planner::SmacPlanner2D
+      tolerance: 0.25               # m: plan to the nearest free cell if the goal is blocked
+      downsample_costmap: false
+      downsampling_factor: 1
+      allow_unknown: true           # slam:=true plans into unexplored space
+      max_iterations: 1000000
+      max_on_approach_iterations: 1000
+      max_planning_time: 2.0        # s
+      cost_travel_multiplier: 2.0   # keeps paths off walls (centre of corridors/doors)
+      use_final_approach_orientation: false
+      smoother:
+        max_iterations: 1000
+        w_smooth: 0.3
+        w_data: 0.2
+        tolerance: 1.0e-10
+
+smoother_server:
+  ros__parameters:
+    smoother_plugins: [simple_smoother]
+    simple_smoother:
+      plugin: nav2_smoother::SimpleSmoother
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: true
+
+behavior_server:
+  ros__parameters:
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: base_footprint
+    transform_tolerance: 0.1
+    enable_stamped_cmd_vel: true
+    cycle_frequency: 10.0
+    behavior_plugins: [spin, backup, drive_on_heading, assisted_teleop, wait]
+    spin:
+      plugin: nav2_behaviors::Spin
+    backup:
+      plugin: nav2_behaviors::BackUp
+    drive_on_heading:
+      plugin: nav2_behaviors::DriveOnHeading
+    wait:
+      plugin: nav2_behaviors::Wait
+    assisted_teleop:
+      plugin: nav2_behaviors::AssistedTeleop
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 1.0
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 3.0
+
+waypoint_follower:
+  ros__parameters:
+    loop_rate: 20
+    stop_on_failure: false
+    action_server_result_timeout: 900.0
+    waypoint_task_executor_plugin: wait_at_waypoint
+    wait_at_waypoint:
+      plugin: nav2_waypoint_follower::WaitAtWaypoint
+      enabled: true
+      waypoint_pause_duration: 200  # ms
+
+velocity_smoother:
+  ros__parameters:
+    smoothing_frequency: 20.0
+    scale_velocities: false
+    feedback: OPEN_LOOP
+    enable_stamped_cmd_vel: true
+    stamp_smoothed_velocity_with_smoothing_time: false
+    odom_topic: /odometry/filtered
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0

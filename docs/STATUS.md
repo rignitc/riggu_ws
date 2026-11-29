@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-11-29. Next phase: **9** (in review); after merge: tag `v1.0`. Run a phase with `/implement-phase <n>`.
+Updated 2026-11-29. Next phase: **10** (in progress); `v1.0` tag on the Phase 9 merge still to do. Run a phase with `/implement-phase <n>`.
 
 | # | Phase | State | Branch / PR |
 |---|---|---|---|
@@ -13,13 +13,13 @@ Updated 2026-11-29. Next phase: **9** (in review); after merge: tag `v1.0`. Run 
 | 6 | EKF fusion | done | `phase/6-ekf` · [PR #8](https://github.com/taruntom1/riggu_ws/pull/8) |
 | 7 | Mapping and localisation | done | `phase/7-mapping` · [PR #9](https://github.com/taruntom1/riggu_ws/pull/9) |
 | 8 | Navigation | done | `phase/8-navigation` · [PR #10](https://github.com/taruntom1/riggu_ws/pull/10) |
-| 9 | Hardening and docs | review | `phase/9-hardening` · [PR #11](https://github.com/taruntom1/riggu_ws/pull/11) |
-| 10 | Developer experience | todo | `phase/10-dev-experience` |
+| 9 | Hardening and docs | done | `phase/9-hardening` · [PR #11](https://github.com/taruntom1/riggu_ws/pull/11) |
+| 10 | Developer experience | in progress | `phase/10-dev-experience` |
 
 States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blocked`
 
 ## Needs from user
-- **Phase 9:** review and merge the PR; the next run then tags `v1.0` on the merge commit and opens the GitHub release.
+- **Phase 9:** merged (PR #11, `e93ca40`); tagging `v1.0` on it and opening the GitHub release still needs your go-ahead.
 - **Phase 8, robot (optional; skipped for v1.0, user's choice):** on `room1`, armed: `ros2 run riggu_navigation waypoints ~/riggu_maps/room1_tour.yaml` (on the Pi, not committed), the pad override mid-goal, and a box pushed into the path (`collision_monitor_state` STOP). Re-measure CPU while driving (`top`; ~40 % expected).
 - **Pi power:** `vcgencmd get_throttled` = `0x50000` (under-voltage since boot), still on 2026-11-29 16:15, and the C1 dropped off USB (error −71) when riggu was lifted onto a stand; check the supply and the C1 cable.
 - **Laptop clock:** Windows ran 0.75 s slow after `w32tm /resync` (WSL follows it). RViz goals still work; for a clean fix point Windows time at a better NTP server.
@@ -100,3 +100,9 @@ States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blo
 - **Phase 9, robot:** no motion (user's choice). `/etc/default/riggu-base` removed (2026-11-29): base up disarmed, `/imu` 50 Hz, `/odometry/filtered` 30 Hz, `/scan` 10 Hz; Nav2 on `room1` active from the laptop `remote` profile, stopped cleanly with no link loss. The Pi reaches GitHub over HTTPS again.
 - **Phase 9, docs:** quickstarts in the root README; `docs/TUNING.md`, `docs/TROUBLESHOOTING.md`; "USB or Bluetooth gamepad" in REQUIREMENTS (user's OK).
 - **Phase 10, scope (user's choices, 2026-11-29):** audience is code contributors. A stdlib Python `riggu` CLI (`./riggu`, on PATH via `env.sh`) detects whether it's in the container, on the host or on the Pi. VS Code tasks call it. Keyboard teleop is a shared twist_mux input, but the CLI allows it in sim only. Robot commands launch on the Pi but never arm. The git hook is an opt-in plain hook. The walkthrough goes in `docs/GETTING_STARTED.md`, and the README stays terse.
+- **Phase 10, SSH in the container (user's choice):** `docker_run.sh` mounts the host `~/.ssh` read-only, so `riggu robot …` and VS Code robot tasks work in the devcontainer.
+- **Phase 10, Lyrical:** on the dev host `riggu` forwards ROS commands into the container regardless, so a sourced Lyrical only gets a `doctor` warning; where ROS runs directly (native, Pi) it is refused.
+- **Phase 10, signals:** `docker exec` passes no signals on; the host `riggu` relays SIGINT/SIGHUP/SIGTERM as a SIGINT to the inner process group, and the inner `riggu` waits for the launch to finish shutting down. Without that, closing a task terminal orphaned `slam_toolbox` in the container.
+- **Phase 10, lint:** `ruff.toml` selects ament flake8's plugin rules (builtins, comprehensions, quotes, pep257 with ament's ignores); `src/` was already clean. `.yamllint` checks syntax, keys and indentation only (the repo aligns columns). The scaffold test caught two ament-lint failures in the templates before they shipped.
+- **Phase 10, dev image:** adds ruff 0.17.6 (= CI), yamllint, debugpy, `liburdfdom-tools` (rosdep installed `check_urdf` into every throwaway container).
+- **Phase 10, host fix:** a stale Docker Desktop `docker-buildx` symlink in `/usr/local/lib/docker/cli-plugins` broke image builds (I/O error); fixed with `~/.docker/cli-plugins/docker-buildx` → docker-ce's plugin, and `riggu doctor` checks for it.

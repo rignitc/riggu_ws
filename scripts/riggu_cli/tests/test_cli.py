@@ -259,3 +259,22 @@ def test_new_package_files():
     plain = dev.render('demo_cfg', False, 'Cfg.', ('Ada', 'ada@example.com'), 2026)
     assert 'use_sim_time = ' not in plain['launch/demo_cfg.launch.py']
     assert 'rclpy' not in plain['package.xml']
+
+
+def test_vscode_tasks_call_valid_commands():
+    import json
+    import re
+    text = (ROOT / '.vscode' / 'tasks.json').read_text()
+    data = json.loads(re.sub(r'^\s*//.*$', '', text, flags=re.M))
+    inputs = {i['id'] for i in data['inputs']}
+    parser, _ = main.build_parser()
+    for task in data['tasks']:
+        assert task['command'] == '${workspaceFolder}/riggu', task['label']
+        args = []
+        for arg in task['args']:
+            for name in re.findall(r'\$\{input:(\w+)\}', arg):
+                assert name in inputs, (task['label'], name)
+            sample = 'nav' if arg == '${input:rviz}' else 'riggu_teleop'
+            args.append(re.sub(r'\$\{input:\w+\}', sample, arg)
+                        .replace('${workspaceFolder}', '.'))
+        assert parser.parse_args(args).func, task['label']

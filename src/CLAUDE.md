@@ -14,4 +14,5 @@
 - **Parameters:** live in `config/*.yaml`. Launch files hold only arguments and wiring.
 - **Dependencies:** declare every runtime dep in `package.xml` with rosdep keys. CI and the Pi install from it.
 - **Tests:** each package has `ament_lint_auto`. Keep `colcon test` green.
+- **New packages:** `riggu new <pkg> [--python]` scaffolds one that follows these rules; add it to the table above and to the root README layout.
 - **Prefer upstream:** use upstream Jazzy packages over custom nodes. Custom code stays small and in Python.

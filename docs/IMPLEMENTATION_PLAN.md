@@ -17,7 +17,7 @@ Companion to [REQUIREMENTS.md](REQUIREMENTS.md). Each phase is one feature branc
 ## Cross-cutting conventions
 
 - **Frames (REP-105):** `map → odom → base_footprint → base_link → {left_wheel, right_wheel, caster*, laser, imu_link}`. `odom → base_footprint` belongs to the EKF; `map → odom` to slam_toolbox or AMCL.
-- **Topics:** no namespace (single robot). `/scan`, `/imu`, `/joint_states`, `/odom` (raw wheel, armed only), `/wheel/twist` (EKF wheel input), `/odometry/filtered` (EKF), `/cmd_vel_joy`, `/cmd_vel_nav_raw` (Nav2 controller/behaviours, before the velocity smoother), `/cmd_vel_nav`, `/cmd_vel_mux`, `/cmd_vel_safe` → controller.
+- **Topics:** no namespace (single robot). `/scan`, `/imu`, `/joint_states`, `/odom` (raw wheel, armed only), `/wheel/twist` (EKF wheel input), `/odometry/filtered` (EKF), `/cmd_vel_joy`, `/cmd_vel_key` (keyboard, sim; Phase 10), `/cmd_vel_nav_raw` (Nav2 controller/behaviours, before the velocity smoother), `/cmd_vel_nav`, `/cmd_vel_mux`, `/cmd_vel_safe` → controller.
 - **One config for sim and real:** shared `controllers.yaml`, EKF, and Nav2 params; only the ros2_control hardware block and `use_sim_time` differ. Launch arg `mode:=real|sim|mock`.
 - **Zenoh profiles:** rmw_zenoh's default configs plus `ZENOH_CONFIG_OVERRIDE`, set by `scripts/env.sh` (no json5 files; see `config/README.md`):
   - `robot` (Pi): router listens on `tcp/[::]:7447`; local sessions connect to it.
@@ -199,7 +199,8 @@ Tasks
     - In the container or devcontainer, it runs directly.
     - On the dev host, it re-runs itself in the container: it execs into a running `dev` container, otherwise it goes through `docker_run.sh`.
     - On the Pi (native Jazzy, user `riggu`), it uses the `robot` profile.
-    - It refuses when `/opt/ros/lyrical` (or any non-Jazzy ROS) is sourced.
+    - Where ROS runs directly (native, Pi) it refuses when another ROS (`/opt/ros/lyrical`) is sourced. On the host the commands go to the container anyway, so `doctor` only warns.
+    - `docker exec` passes no signals on, so the host side relays SIGINT/SIGHUP/SIGTERM to the inner process group as a SIGINT, and the inner `riggu` waits for its launch to shut down (no orphaned nodes).
   - **ROS environment:** commands that need ROS run as `bash -c 'source scripts/env.sh <profile> && …'`. The profile comes from the context: `sim` in the container, `remote` for `robot …` commands from the laptop, `robot` on the Pi.
   - Every command has `--help`. `riggu` with no arguments lists the commands by group.
 - **Setup and first run**
@@ -220,14 +221,14 @@ Tasks
 - **Build and test**
   - `build [pkg…]` (`--symlink-install`, with `--packages-up-to` for named packages) and `clean [pkg…]`.
   - `test [pkg…] [--sim]` runs `colcon test` plus `test-result --verbose`. `--sim` adds `RIGGU_SIM_TEST=1`.
-  - `lint [--staged]`: ruff, shellcheck, xmllint and yamllint on changed or staged files. Without `--staged` it also runs the ament linters through `colcon test --ctest-args -L linter`.
+  - `lint [--staged]`: ruff (`ruff.toml`: ament flake8's rules), shellcheck, xmllint and yamllint (`.yamllint`: syntax, keys, indentation) on changed or staged files. Without `--staged` it also runs the ament linters through `colcon test --ctest-args -L linter`.
   - `ci`: the same steps as `.github/workflows/ci.yml` (shellcheck, ruff + pytest for `riggu_cli`, rosdep, build, test, the Gazebo smoke test), with `--display none --gpu software`.
   - `hooks install`: an opt-in plain `pre-commit` hook (`riggu lint --staged`). It needs no new dependency and works in worktrees, because it resolves the hooks dir with `git rev-parse --git-path hooks`.
 - **Simulation and navigation (sim profile)**
   - `sim [--headless] [--world W]` runs `sim.launch.py`.
   - `slam` runs SLAM in sim. `nav --map NAME|PATH` runs navigation with a committed map (`house`) or a path.
   - `rviz [nav|slam|model]` opens the matching RViz config.
-  - `map save <name>` calls `save_map.sh`.
+  - `map save <name>` calls `save_map.sh` into `maps/` (git-ignored), where `--map NAME` also looks.
   - `teleop` runs keyboard driving through `teleop_twist_keyboard` (`stamped:=true`) → `/cmd_vel_key`.
     - It refuses outside the `sim` profile (user's choice). Real driving stays on the pad.
     - Shared `twist_mux.yaml` gets a new `keyboard` input: priority 50 (joy 100 > keyboard > nav 10), timeout 0.5 s. It sits behind the collision monitor in the default wiring.
@@ -237,11 +238,12 @@ Tasks
   - `robot ssh`, `robot status`, `robot logs [-f]`, `robot restart` (`riggu-base`).
   - `robot rviz [nav|slam] [--offline]`: the `remote` profile. `--offline` uses `tcp/127.0.0.1:17447`.
   - `robot slam`, `robot nav --map NAME`: they start the launch on the Pi in a detached `tmux` session and ask y/N first. `robot stop` ends it.
-  - `robot map save <name>` runs on the Pi. `robot map fetch <name>` copies `~/riggu_maps/<name>.*` to the laptop.
+  - `robot map list`, `robot map save <name>` (on the Pi), `robot map fetch <name>` (copies `~/riggu_maps/<name>.*` into `maps/`). `robot attach` opens the launch's tmux session.
+  - `docker_run.sh` mounts the host `~/.ssh` read-only, so robot commands also work in the devcontainer (user's choice).
   - Nothing arms DriveLink, sends goals or starts waypoint tours. Arming stays on the pad (user's choice).
 - **Contributor helpers**
   - `new <pkg> [--python]` scaffolds a package that follows `src/CLAUDE.md`:
-    - `ament_cmake` (`ament_cmake_python` for `--python`);
+    - `ament_cmake`; with `--python`, an example node installed as a script (like `riggu_teleop`) plus a plain-class pytest;
     - a `launch/<pkg>.launch.py` stub that declares `use_sim_time`;
     - `config/<pkg>.yaml`;
     - `ament_lint_auto`;
@@ -249,10 +251,11 @@ Tasks
     - a terse `README.md` and `CLAUDE.md`.
   - `pr`: refuses on `main` or with a dirty tree, then runs `lint` and `test`, pushes the branch and runs `gh pr create --fill` against `main`. It never merges or pushes to `main`.
 - **VS Code (`.vscode/`, committed)**
-  - `tasks.json`: one task per common command, each calling `./riggu`. `inputs` pickers for package (from `colcon list -n`), map and RViz config. The default build task is `riggu build` and the default test task is `riggu test`.
-  - `launch.json`: debug a Python node (`debugpy`, run inside the container) and a launch file (`vscode-ros` `"request": "launch"`).
+  - `tasks.json`: one task per common command, each calling `./riggu`. `inputs` pickers for package and map (`riggu _complete @packages|@maps`, via the Tasks Shell Input extension) and RViz config. The default build task is `riggu build` and the default test task is `riggu test`.
+  - `launch.json`: debug the current Python file as a ROS node or its pytest (`debugpy`, env from `riggu _env` → `.vscode/ros.env`, devcontainer) and a launch file (`vscode-ros` `"request": "launch"`).
   - `settings.json`: `python.analysis.extraPaths` and C++ include paths for `/opt/ros/jazzy` and `install/`, ruff as the Python formatter, and `files.exclude` for `build/`, `install/` and `log/`.
   - `extensions.json` recommends the same extensions as `.devcontainer/devcontainer.json`, plus ruff.
+- **Dev image:** ruff (pinned, same as CI), yamllint, debugpy, `liburdfdom-tools` (`check_urdf`, which rosdep otherwise installs on every run).
 - **CI:** a `python` job next to `shellcheck`: ruff on `scripts/riggu_cli/` and `src/`, and pytest for `scripts/riggu_cli/tests/` (argument parsing, context detection, the Lyrical refusal, the profile choice). shellcheck also covers the hook script.
 - **Docs**
   - `docs/GETTING_STARTED.md`: a beginner-paced walkthrough of prerequisites → `./riggu setup` → `doctor` → `build` → `sim` + `teleop` → `nav` → make a change (edit a param, add a package with `new`) → `test` / `lint` → `pr`. Each step gives both the `riggu` command and the VS Code task. A short robot section covers deploy, status, logs, remote RViz and the safety rules.

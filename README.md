@@ -20,7 +20,7 @@ ROS 2 Jazzy workspace for **riggu**, a differential-drive robot:
 | Navigation | Nav2 (Smac 2D planner, MPPI controller), with collision monitor and waypoint following |
 | Manual control | USB or Bluetooth gamepad on the Pi through `twist_mux`, with deadman, latching e-stop and pad arming |
 
-Progress: [docs/STATUS.md](docs/STATUS.md). Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Tuning: [docs/TUNING.md](docs/TUNING.md). Troubleshooting: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+New contributor: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Progress: [docs/STATUS.md](docs/STATUS.md). Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Tuning: [docs/TUNING.md](docs/TUNING.md). Troubleshooting: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Layout
 | Path | Contents |
@@ -31,7 +31,9 @@ Progress: [docs/STATUS.md](docs/STATUS.md). Plan: [docs/IMPLEMENTATION_PLAN.md](
 | `src/riggu_navigation` | SLAM, AMCL, Nav2, maps, waypoints |
 | `src/riggu_teleop` | Joystick, twist_mux, stop latch |
 | `docker/` | Jazzy + Gazebo dev/sim image, compose |
+| `riggu`, `scripts/riggu_cli/` | `riggu` CLI: one command per common task; runs ROS commands in the Jazzy container from the dev host |
 | `scripts/` | Setup (robot/dev), env, deploy, docker run |
+| `.vscode/` | Tasks (each calls `./riggu`), debug configs, settings |
 | `config/` | udev rules, Tailscale policy; zenoh profile notes |
 | `riggu.repos` | Source deps (`sllidar_ros2` for the C1) → `src/external/` |
 
@@ -40,19 +42,17 @@ Progress: [docs/STATUS.md](docs/STATUS.md). Plan: [docs/IMPLEMENTATION_PLAN.md](
 ### Docker sim (any Ubuntu host, WSL2 included)
 
 ```bash
-sudo scripts/setup_host_tools.sh            # once: Docker Engine, NVIDIA toolkit, gh
-scripts/docker_run.sh                       # shell in the Jazzy image (built on first use; zenoh profile sim)
-mkdir -p src/external && vcs import --input riggu.repos src/external
-colcon build --symlink-install && source install/setup.bash
-ros2 launch riggu_gazebo sim.launch.py      # Gazebo + RViz; headless:=true for no GUI
-ros2 launch riggu_navigation navigation.launch.py use_sim_time:=true rviz:=true \
-  map:=$(ros2 pkg prefix riggu_navigation)/share/riggu_navigation/maps/house.yaml
-# RViz: 2D Pose Estimate at the spawn (map origin), then Goal Pose
-colcon test && colcon test-result --verbose
-RIGGU_SIM_TEST=1 colcon test --packages-select riggu_gazebo   # headless Gazebo smoke test
+./riggu setup                 # once: Docker Engine, NVIDIA toolkit, gh, dev image, riggu.repos, rosdep
+./riggu doctor                # environment check, with a fix per failure
+./riggu build                 # colcon build in the Jazzy container
+./riggu sim                   # Gazebo + RViz; --headless for no GUI
+./riggu teleop                # 2nd terminal: keyboard -> /cmd_vel_key (sim only)
+./riggu nav --map house       # Nav2; RViz: 2D Pose Estimate at the spawn (map origin), then Goal Pose
+./riggu test [--sim]          # colcon test + results; --sim adds the headless Gazebo smoke test
+./riggu ci                    # the CI workflow locally
 ```
 
-VS Code: *Reopen in Container* (`.devcontainer/`) uses the same image.
+`./riggu` lists every command. From the dev host, ROS commands run in the dev container: `docker exec` into a running one for this checkout, else `scripts/docker_run.sh`. In the container, on native Jazzy and on the Pi they run directly. The plain `colcon`/`ros2` commands still work in `scripts/docker_run.sh` shells. VS Code: *Reopen in Container* (`.devcontainer/`) uses the same image; *Run Task* lists the `riggu` tasks.
 
 ### Native dev (Ubuntu 24.04 desktop)
 
@@ -79,20 +79,15 @@ On the laptop, map `riggu.local` to the Pi's tailnet name in `~/.ssh/config` (se
 Power on: `riggu-base` starts the drive (**disarmed**), lidar, EKF and pad. Pad: hold LB + Start for 1 s to arm, Back to disarm, B for the stop latch; drive with LB (or RB, turbo) held.
 
 ```bash
-# laptop: update the Pi once main has the change (the Pi pulls its checked-out branch)
-scripts/deploy.sh --remote
-
-# Pi (ssh riggu.local; source ~/riggu_ws/scripts/env.sh robot)
-systemctl status riggu-base                 # journalctl -u riggu-base -f
-ros2 launch riggu_navigation slam.launch.py             # map a room with the pad, then:
-scripts/save_map.sh room1                               # -> ~/riggu_maps/room1.*
-ros2 launch riggu_navigation navigation.launch.py map:=$HOME/riggu_maps/room1.yaml
-ros2 run riggu_navigation waypoints ~/riggu_maps/<tour>.yaml [--loop]
-
-# laptop, in the container: watch and send goals
-source scripts/env.sh remote                # offline: RIGGU_ZENOH_ENDPOINT=tcp/127.0.0.1:17447 first
-rviz2 -d "$(ros2 pkg prefix riggu_navigation)/share/riggu_navigation/rviz/navigation.rviz"
-# 2D Pose Estimate, then Goal Pose or the Navigation 2 panel
+# laptop (riggu robot ... runs over SSH; never arms)
+./riggu robot deploy                        # Pi pulls its checked-out branch, builds, restarts riggu-base
+./riggu robot status                        # services, launch session, power; logs [-f] [--launch]
+./riggu robot slam                          # asks, then slam_toolbox on the Pi (tmux riggu-launch); map with the pad
+./riggu robot map save room1                # -> Pi ~/riggu_maps/room1.*; map fetch room1 -> maps/
+./riggu robot nav --map room1               # asks, then Nav2 on the Pi
+./riggu robot rviz                          # RViz over zenoh (remote profile; --offline via the hotspot)
+./riggu robot stop                          # end the slam/nav launch
+ros2 run riggu_navigation waypoints ~/riggu_maps/<tour>.yaml [--loop]   # on the Pi (source scripts/env.sh robot)
 ```
 
 Arm only with the robot in view; the pad's deadman overrides Nav2 at any time, and the collision monitor sits before the motors. Shut down with `sudo poweroff` on the Pi.

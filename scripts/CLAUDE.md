@@ -1,5 +1,6 @@
 # scripts/
 
+- **riggu CLI (`riggu`, `riggu_cli/`):** Python ≥ 3.12, stdlib only, no install step; it must run on the host without ROS. One module per group; each command declares where it runs (`HOST`, or `ROS`: forwarded into the container from the host). Wrap existing scripts rather than duplicating them. Style matches ament flake8 (`ruff.toml`). Cover new behaviour in `riggu_cli/tests/`. Robot commands never arm DriveLink, send goals or start tours; launches on the Pi ask y/N. `riggu teleop` stays sim-only. Keep `.vscode/tasks.json` in sync with the commands.
 - **Bash style:** `#!/usr/bin/env bash`, `set -euo pipefail`, shellcheck-clean, and `--help` on every script.
 - **Setup and deploy scripts:** they must be idempotent and refuse to run on anything but Ubuntu 24.04 (check `/etc/os-release`). The exception is `setup_host_tools.sh`, which runs on any Ubuntu, because the dev host is 26.04.
 - **`setup_local.sh --profile robot|dev`:**

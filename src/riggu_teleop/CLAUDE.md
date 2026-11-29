@@ -1,7 +1,7 @@
 # riggu_teleop
 
 - **Safety semantics** (don't change without asking the user; `test/test_teleop_config.py` checks them):
-  - `twist_mux` priorities: `/estop` lock 255, joy 100, nav 10.
+  - `twist_mux` priorities: `/estop` lock 255, joy 100, keyboard 50 (`/cmd_vel_key`, timeout ≤ `cmd_vel_timeout`), nav 10.
   - A deadman button is required for joystick motion.
   - The stop button latches `/estop` until it is pressed again. `/estop` is a heartbeat (lock `timeout` > 0): a dead `stop_latch` must engage the lock.
   - Arming from the pad: the arm combo includes the deadman and is held for `arm_hold`; disarm is one press. `arm_switch` is the only node that activates `diff_drive_controller` automatically; bring-up never does. Its pre-arm `recover` call restores the hardware disarmed; it must never arm without the held combo.

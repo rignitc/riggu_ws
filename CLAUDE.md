@@ -33,9 +33,10 @@ ROS 2 **Jazzy** workspace for *riggu*, a differential-drive robot.
 - **Old workspaces are off limits:** never read, copy from, or run anything in older riggu workspaces (`~/riggu_ws_v2` on the Pi, `riggu_ws_old`). The robot was overhauled; their values are stale. Ask the user for physical values.
 - **No secrets in the repo:** never commit DriveLink tokens (`/etc/drivelink/token`) or keys.
 - **Ambiguity:** ask the user, with options and a recommendation.
-- **Docs:** READMEs are terse and written for experts. Update the module `README.md` and `CLAUDE.md` when behaviour changes.
+- **Docs:** READMEs are terse and written for experts; `docs/GETTING_STARTED.md` is the beginner guide (keep its commands working). Update the module `README.md` and `CLAUDE.md` when behaviour changes.
 
-## Commands (inside the container)
+## Commands
+`./riggu` (from the host or the container) wraps the common tasks: `build`, `test [--sim]`, `lint`, `ci`, `sim`, `teleop`, `nav`, `robot …`, `new`, `pr`. See `scripts/README.md` and `docs/GETTING_STARTED.md`. VS Code tasks in `.vscode/` call it. Raw commands, inside the container:
 ```bash
 colcon build --symlink-install
 colcon test && colcon test-result --verbose
@@ -48,4 +49,6 @@ RIGGU_SIM_TEST=1 colcon test --packages-select riggu_gazebo   # headless Gazebo 
 - `scripts/`: setup, deploy, and env scripts.
 - `config/`: udev rules and the Tailscale policy. Zenoh profiles live in `scripts/env.sh` as overrides.
 - `riggu.repos`: source deps, imported into `src/external/` (git-ignored).
-- `docs/`: requirements, plan, status, `TUNING.md` (knobs and their sources), `TROUBLESHOOTING.md`.
+- `docs/`: requirements, plan, status, `GETTING_STARTED.md` (beginner walkthrough), `TUNING.md` (knobs and their sources), `TROUBLESHOOTING.md`.
+- `.vscode/`: tasks, launch and settings (committed); `ruff.toml`, `.yamllint`: lint config.
+- `maps/`: git-ignored maps saved in sim or fetched from the Pi.

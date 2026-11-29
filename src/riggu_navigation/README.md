@@ -23,7 +23,11 @@ Mapping, localisation, and Nav2 for riggu. Runs on the Pi next to `riggu_bringup
 - **Saving:** `scripts/save_map.sh <name>` writes `<name>.yaml/.pgm` (map_saver) and `<name>.posegraph/.data` (slam_toolbox, to continue mapping later) to `${RIGGU_MAP_DIR:-~/riggu_maps}`. Run it on the machine running slam_toolbox.
 - **Set by the launch from `robot.yaml`**, never in `nav2_params.yaml`: costmap `footprint` (chassis + wheels, `riggu_description.robot`), scan `obstacle/raytrace_min_range` (`lidar.range_min`), MPPI `vx_max`, `wz_max`, `ax_max`, `ax_min`, `az_max` and velocity smoother limits (`limits.*`: 0.5 m/s, 2.0 rad/s). MPPI reverses at most 0.25 m/s.
 - **cmd_vel:** `controller_server`/`behavior_server` → `/cmd_vel_nav_raw` → `velocity_smoother` → `/cmd_vel_nav` → `twist_mux` (the pad, priority 100, beats Nav2, 10) → `collision_monitor` → `/cmd_vel_safe` (see `riggu_bringup`). Releasing the pad hands control back to Nav2 mid-goal.
-- **Startup:** the global costmap waits up to 600 s for `map → odom`, i.e. for a 2D Pose Estimate; Nav2 is active once it has one.
+- **Startup:** the global costmap waits up to 600 s for `map → odom`, i.e. for a 2D Pose Estimate; Nav2 is active once it has one. Past 600 s (e.g. no scans) the bring-up fails: restart the launch.
+- **Lifecycle:** no bonds (`bond_timeout: 0`, nodes `bond_heartbeat_period: 0`): 10 Hz heartbeats from every bond took the Pi from 18 % to 50 % CPU idle. A dead node's command stream stops, and twist_mux / the drive time out to zero.
+- **BT server timeout** 200 ms (`default_server_timeout`; Nav2's 20 ms aborted goals on the Pi over zenoh).
+- **Pi (2026-11-29):** idle CPU 18 % (AMCL + Nav2) / 22 % (SLAM + Nav2) of 4 cores, with riggu-base; MPPI holds 20 Hz. Room goals cruise at ~0.23 m/s (MPPI), under the 0.5 m/s limit.
+- **Low obstacles:** the C1 scans one plane ~14 cm up; anything lower (or matte black, glass) is invisible to the costmaps and the collision monitor.
 
 ## Sim
 
@@ -56,6 +60,8 @@ ros2 launch riggu_navigation slam.launch.py
 scripts/save_map.sh <name>                      # -> ~/riggu_maps/<name>.*
 ros2 launch riggu_navigation localization.launch.py map:=$HOME/riggu_maps/<name>.yaml
 ros2 launch riggu_navigation navigation.launch.py map:=$HOME/riggu_maps/<name>.yaml   # Nav2; arm with the pad
+# from a script/ssh, start it with setsid (a background job ignores SIGINT) and stop it
+# with SIGTERM; a node stuck in shutdown may need SIGKILL
 ros2 run riggu_navigation waypoints ~/riggu_maps/<tour>.yaml [--loop]
 
 # Laptop, in the container (source scripts/env.sh remote)

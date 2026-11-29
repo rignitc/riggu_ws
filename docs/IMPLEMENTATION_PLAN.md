@@ -163,6 +163,7 @@ Tasks
 - Waypoint following: the Nav2 RViz panel, plus `riggu_navigation/waypoints.py`, which runs a YAML list of poses (optionally looped).
 - `navigation.launch.py` (localisation + Nav2) and an `slam:=true` variant that navigates while mapping.
 - Pi profiling: CPU and latency under full stack; tune until the controller loop holds its rate.
+  - Result: lifecycle bonds off (`/bond` was ~30 % of the Pi idle), BT `default_server_timeout` 200 ms, and `riggu-base` with `LimitRTPRIO` so the controller manager loop runs SCHED_FIFO.
 
 Done when:
 - Goal and waypoint runs succeed in sim and on the real robot.
@@ -190,9 +191,13 @@ Tasks
 | BNO055 yaw disturbed by motor magnets | Phase 6: wheels-up test stayed within 1.5°, but on the floor the heading drifted 3–6° on straights, so the default is gyro-only (`use_imu_orientation:=false`) |
 | BNO055 gyro scale 3.2 % fast | `riggu_bringup/imu_scale` stop-gap; firmware fix in drivelink_v2#136 (Phase 9) |
 | Robot reachability and isolation | Tailscale share from a dedicated tailnet (Pi can't reach sharees). Offline fallback: hotspot + Windows `netsh portproxy`; re-run it if the Pi's hotspot IP changes |
-| Clock skew between Pi and laptop breaking RViz TF | chrony on the Pi; the laptop only visualises |
+| Clock skew between Pi and laptop breaking RViz TF | chrony on the Pi; the laptop only visualises. WSL follows the Windows clock (chrony on `PHC0`), which ran 0.75 s slow on 2026-11-29 even after `w32tm /resync`: RViz goals still work (stamped in the past), zenoh logs rejected timestamps |
 | USB drops under motor load (2026-11-28: C1 port "disabled by hub (EMI?)", DriveLink CH343 re-enumerated) | Short shielded cables / ferrites, motor power wiring away from USB; sllidar respawns and `/dev/rplidar` follows; DriveLink link loss → hardware `unconfigured`, `recover` restores it disarmed |
 | Collision monitor `approach` polygon in doorways (Phase 7 sim): turning in place sweeps the footprint's rear corners (~0.35 m) into a 0.9 m door frame or a counter, and the monitor stops it | Phase 8: `approach` replaced by direction/speed velocity polygons (turning checks the footprint + 3 cm only); MPPI's `CostCritic` checks the full footprint |
 | Sim CPU: gz publishes `/clock` every 1 ms step, and every `use_sim_time` node takes ~20 % of a host core for it (Phase 8) | Sim-only; Pi profiling uses the real robot. Fix (e.g. a lower clock rate) in Phase 9 if sim runs get slow |
-| nav2 lifecycle bond (4 s) drops under host CPU starvation (Phase 7 sim, during a Docker Desktop start): the collision monitor shut down and `/cmd_vel_safe` stopped (fail-safe) | Watch in Phase 8 Pi profiling; `bond_timeout` only if it recurs on the Pi |
-| Pi 5 CPU under SLAM + Nav2 | MPPI batch and rate tuning, costmap update rates, Phase 8 profiling |
+| nav2 lifecycle bond (4 s) drops under host CPU starvation (Phase 7 sim, during a Docker Desktop start): the collision monitor shut down and `/cmd_vel_safe` stopped (fail-safe) | Phase 8: bonds off everywhere (user's choice); they also cost the Pi ~30 % CPU idle. A dead node's command stream stops and the drive times out |
+| Pi 5 CPU under SLAM + Nav2 | Phase 8 (2026-11-29): idle 18 % (AMCL) / 22 % (SLAM) of 4 cores after bonds off (was 50 %); navigating was ~70 % with bonds, so ~40 % expected; re-measure while driving |
+| Control loop stalls: Nav2/SLAM starting or stopping stalled the 50 Hz controller manager loop (DriveLink read up to 150 ms) and DriveLink's stale timeout dropped the hardware (fail-safe disarm; twice on 2026-11-29) | Phase 8: `riggu-base.service` `LimitRTPRIO=99`, so the loop runs SCHED_FIFO 50: 0 overruns over 4 Nav2 start/stop cycles. Possibly also the Phase 5 boot-time link loss |
+| Obstacles below the C1 scan plane (~14 cm): riggu hit low objects in `room1` (Phase 8) | Accepted for now (user's choice); a low-mounted sensor (ToF, depth, bumper) later |
+| MPPI cruises at ~0.23 m/s in `room1`, under the 0.5 m/s limit, so the full-speed obstacle stop is untested on the robot | Tune MPPI (critic weights, horizon) if speed matters; re-test the stop zone `latency` then |
+| Pi has no HTTPS route to GitHub / packages.ros.org on the hotspot (2026-11-29), so `deploy.sh` can't pull | Push the branch to the Pi over SSH (`git push riggu.local:riggu_ws <branch>`), then build there |

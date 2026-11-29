@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-11-28. Next phase: **8** (host work in review; robot checks pending). Run a phase with `/implement-phase <n>`.
+Updated 2026-11-29. Next phase: **8** (in review; robot goals done, tour/override/obstacle not run on the robot). Run a phase with `/implement-phase <n>`.
 
 | # | Phase | State | Branch / PR |
 |---|---|---|---|
@@ -12,18 +12,16 @@ Updated 2026-11-28. Next phase: **8** (host work in review; robot checks pending
 | 5 | Joystick, twist_mux, safety | done | `phase/5-teleop-safety` · [PR #6](https://github.com/taruntom1/riggu_ws/pull/6) |
 | 6 | EKF fusion | done | `phase/6-ekf` · [PR #8](https://github.com/taruntom1/riggu_ws/pull/8) |
 | 7 | Mapping and localisation | done | `phase/7-mapping` · [PR #9](https://github.com/taruntom1/riggu_ws/pull/9) |
-| 8 | Navigation | review | `phase/8-navigation` · [PR #10](https://github.com/taruntom1/riggu_ws/pull/10) (draft: robot checks pending) |
+| 8 | Navigation | review | `phase/8-navigation` · [PR #10](https://github.com/taruntom1/riggu_ws/pull/10) (draft) |
 | 9 | Hardening and docs | todo | — |
 
 States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blocked`
 
 ## Needs from user
-- **Phase 7, Pi:** the Pi still runs `phase/7-mapping` (merged): `git checkout main && scripts/deploy.sh` there (or deploy `phase/8-navigation` for the Phase 8 robot checks). `~/riggu_maps/room1` is the real map.
-- **Phase 8, robot (hardware not available on 2026-11-28; host work done, PR in review):** with the robot back, on `room1`:
-  1. Deploy `phase/8-navigation`; first Nav2 goal **wheels off the ground** (new config): goal ahead, check the wheels turn the right way and the pad Back disarms.
-  2. On the floor: goal and `waypoints` runs (write a `room1` tour yaml), pad override mid-goal.
-  3. Obstacle stop: a box pushed into the path at full speed (0.5 m/s); the stop zone `latency` (0.35 s) may need tuning.
-  4. Profile CPU on the Pi (`top`, controller loop rate `ros2 topic hz /cmd_vel_nav_raw` ≈ 20 Hz) under Nav2 + AMCL and under `slam:=true`; target < 70 %.
+- **Phase 8, robot (optional before merging PR #10; skipped on 2026-11-29, user's choice):** on `room1`, armed: `ros2 run riggu_navigation waypoints ~/riggu_maps/room1_tour.yaml` (on the Pi, not committed), the pad override mid-goal, and a box pushed into the path (`collision_monitor_state` STOP). Re-measure CPU while driving (`top`; ~40 % expected).
+- **Pi deploy:** the Pi runs `phase/8-navigation`, pushed over SSH: on the hotspot it has no HTTPS route to github.com or packages.ros.org (ping works), so `deploy.sh` can't pull. After merging, `git push riggu.local:riggu_ws main` from the laptop, then `git checkout main` and `deploy.sh --no-pull` on the Pi (vcs import needs GitHub too: skip it while offline).
+- **Pi power:** `vcgencmd get_throttled` = `0x50000` (under-voltage since boot) on 2026-11-29, and the C1 dropped off USB (error −71) when riggu was lifted onto a stand; check the supply and the C1 cable.
+- **Laptop clock:** Windows ran 0.75 s slow after `w32tm /resync` (WSL follows it). RViz goals still work; for a clean fix point Windows time at a better NTP server.
 - **Pi:** `/etc/default/riggu-base` (`imu:=true`) is redundant since Phase 6 and can be removed.
 - **Phase 6, optional:** one fresh square + spin with `odom_check` to confirm the gyro scale out of sample (the replay's spin is in-sample).
 - **USB EMI:** both the C1 and the DriveLink USB links dropped once under motor load; secure and shield the cables (ferrites, routing away from motor wiring).
@@ -91,4 +89,7 @@ States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blo
 - **Phase 8, collision monitor:** the `approach` polygon is gone (user's choice); `Stop` and `Slowdown` (50 %) are velocity polygons per speed bin, their zone toward the commanded direction = stopping distance at the bin's top speed (`v·0.35 s + v²/2a`: 0.30 m at 0.5 m/s), so backing away and in-place turns are never blocked. The yaml holds the bins; the launch computes the points. Footprint code moved to `riggu_description.robot`, shared with the Nav2 costmaps.
 - **Phase 8, Nav2 limits:** MPPI and the velocity smoother take the full `robot.yaml` limits (0.5 m/s, 2.0 rad/s; user's choice) from the launch; MPPI reverses at most 0.25 m/s. `/cmd_vel_nav_raw` (controller, behaviours) → velocity smoother → `/cmd_vel_nav`.
 - **Phase 8, startup:** the global costmap waits 600 s (`initial_transform_timeout`) for `map → odom`, i.e. a 2D Pose Estimate; `waypoints` never publishes an initial pose (BasicNavigator's wait would reset AMCL to the map origin).
+- **Phase 8, robot (2026-11-29):** wheels off the ground: both wheels forward, goal reached on odometry, Back disarms. `room1` floor: RViz goals of ~5 m succeed (MPPI 20 Hz, cruise ~0.23 m/s); two goals aborted on Nav2's 20 ms BT server timeout → 200 ms. riggu hit objects below the C1 plane (~14 cm): accepted (user's choice). Tour, pad override and obstacle stop not run on the robot (user's choice; sim passed).
+- **Phase 8, Pi CPU:** `/bond` (~200 msg/s) took the Pi to 50 % idle; lifecycle bonds are off everywhere (user's choice): idle 18 % (AMCL + Nav2), 22 % (SLAM + Nav2).
+- **Phase 8, control loop:** Nav2 start/stop stalled the controller manager (no RT: `LimitRTPRIO=0`), and DriveLink's stale timeout dropped the hardware twice (fail-safe). `riggu-base.service` now has `LimitRTPRIO=99` (installed on the Pi): SCHED_FIFO 50, 0 overruns over 4 start/stop cycles. May explain the Phase 5 boot-time link loss.
 - **Phase 8, sim checks:** done headless in Gazebo against ground truth with a scratch harness (not committed). gz shows a spawned box to the lidar ~0.8 s late, so "thrown" obstacles were measured from their first scan. The sim's 1 kHz `/clock` costs every `use_sim_time` node ~20 % of a host core (plan risk).

@@ -1,0 +1,32 @@
+# riggu_exploration explorer. Pad buttons (toggle_buttons, toggle_hold) are in
+# riggu_teleop/config/joy_generic.yaml (explorer section), loaded by explore.launch.py.
+explorer:
+  ros__parameters:
+    global_frame: map
+    robot_frame: base_footprint
+    map_topic: /map                            # slam_toolbox
+    costmap_topic: /global_costmap/costmap_raw  # raw costs: 253 inscribed, 254 lethal
+    replan_period: 2.0          # s: re-score frontiers on the latest map/costmap
+    # frontiers: free /map cells (< occupied_threshold) next to unknown, 8-connected
+    occupied_threshold: 65
+    min_frontier_size: 0.3      # m: shorter clusters are ignored
+    # wavefront from the robot over the global costmap: cells >= max_cost block it
+    max_cost: 253
+    goal_search_radius: 0.3     # m: goal = nearest-to-robot reachable cell this close to it
+    size_weight: 0.5            # score = travel distance - size_weight * frontier size
+    switch_margin: 1.0          # m of score a new frontier must win by to replace the goal
+    blacklist_radius: 0.5       # m around failed (or reached) goals, never tried again
+    progress_timeout: 30.0      # s without closing progress_distance on the goal: give up
+    progress_distance: 0.1      # m
+    no_frontier_confirmations: 2  # replans with nothing reachable before finishing
+    time_limit: 1200.0          # s from start, then return and save
+    max_radius: 0.0             # m from the start pose; 0 = unbounded
+    bounds_file: ""             # YAML polygon [[x, y], ...] in the map frame; "" = none
+    return_to_start: true
+    map_dir: ""                 # "" = $RIGGU_MAP_DIR or ~/riggu_maps
+    map_name: ""                # "" = explore_<YYYYmmdd_HHMMSS>; never overwrites
+    save_free_thresh: 0.25      # = scripts/save_map.sh
+    save_occupied_thresh: 0.65
+    require_armed: true         # start needs this controller active; disarm stops
+    controller: diff_drive_controller
+    controller_manager: /controller_manager

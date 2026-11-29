@@ -58,7 +58,7 @@ def register(reg, subcommands):
 
 
 def _skip(ctx):
-    """colcon args for packages this machine can't build (the Pi has no Gazebo)."""
+    """Colcon args for packages this machine can't build (the Pi has no Gazebo)."""
     return ' --packages-skip riggu_gazebo' if ctx == 'robot' else ''
 
 
@@ -67,7 +67,7 @@ def _select(packages, flag):
 
 
 def build(args, ctx):
-    """colcon build --symlink-install."""
+    """Colcon build --symlink-install."""
     util.check_packages(args.packages)
     util.step('colcon build')
     # Jazzy only: env.sh also sources install/ of this workspace, which colcon then warns
@@ -173,7 +173,7 @@ def classify(files, root=None):
 
 
 def package_of(files, root=None):
-    """Packages (by name) that contain any of files."""
+    """Return the names of the packages that contain any of files."""
     root = root or context.ROOT
     hit = set()
     for name, path in util.packages(root).items():
@@ -225,7 +225,7 @@ def lint(args, ctx):
 # --- ci ------------------------------------------------------------------------------
 
 def ci(args, ctx):
-    """The CI workflow's steps, in its order (.github/workflows/ci.yml)."""
+    """Run the CI workflow's steps in its order (.github/workflows/ci.yml)."""
     if ctx == 'robot':
         util.die('riggu ci runs in the dev container (dev host or devcontainer), not on the Pi')
     profile = context.DEFAULT_PROFILE[ctx]

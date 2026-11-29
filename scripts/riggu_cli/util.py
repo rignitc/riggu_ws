@@ -4,8 +4,10 @@ import os
 from pathlib import Path
 import re
 import shlex
+import signal
 import subprocess
 import sys
+import time
 
 from riggu_cli import context
 
@@ -49,18 +51,54 @@ def run(cmd, check=True, env=None, cwd=None, echo=True):
     if echo:
         note(_paint('2', '$ ' + shlex.join(str(c) for c in cmd)))
     try:
-        rc = subprocess.run(cmd, env=env, cwd=cwd or context.ROOT, check=False).returncode
+        proc = subprocess.Popen(cmd, env=env, cwd=cwd or context.ROOT)
     except FileNotFoundError:
         die(f'{cmd[0]}: not found')
-    except KeyboardInterrupt:
-        rc = 130
+    rc = wait_child(proc)
     if check and rc != 0:
-        die(f'{Path(str(cmd[0])).name} exited with {rc}', rc)
+        die('interrupted' if rc == 130 else f'{Path(str(cmd[0])).name} exited with {rc}', rc)
     return rc
 
 
+def wait_child(proc, grace=30.0):
+    """
+    Wait for proc. On Ctrl-C (or SIGTERM/SIGHUP, see main) keep waiting for it to shut down.
+
+    The interrupt reaches the whole process group (terminal Ctrl-C, or the host relaying it
+    into the container), so ros2 launch stops its nodes itself. Exiting early would close
+    the launch's stdout mid-shutdown and orphan nodes. After `grace` s the group gets
+    SIGTERM, then SIGKILL.
+    """
+    while True:
+        try:
+            return proc.wait()
+        except KeyboardInterrupt:
+            break
+    deadline = time.monotonic() + grace
+    while time.monotonic() < deadline:
+        try:
+            proc.wait(timeout=max(0.1, deadline - time.monotonic()))
+            return 130
+        except subprocess.TimeoutExpired:
+            break
+        except KeyboardInterrupt:
+            continue
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        previous = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        try:
+            os.killpg(os.getpgrp(), sig) if sig == signal.SIGTERM else proc.kill()
+        finally:
+            signal.signal(signal.SIGTERM, previous)
+        try:
+            proc.wait(timeout=5)
+            break
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            continue
+    return 130
+
+
 def output(cmd, cwd=None):
-    """stdout of cmd (list), stripped; '' if it fails or is missing."""
+    """Stdout of cmd (list), stripped; '' if it fails or is missing."""
     try:
         res = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd or context.ROOT,
                              check=False)
@@ -119,7 +157,7 @@ def check_packages(names, root=None):
 
 
 def local_maps_dir(root=None):
-    """Maps saved in sim or fetched from the Pi: <ws>/maps (git-ignored)."""
+    """Return <ws>/maps (git-ignored): maps saved in sim or fetched from the Pi."""
     return (root or context.ROOT) / 'maps'
 
 
@@ -136,7 +174,7 @@ def map_names(root=None):
     names = set()
     for d in map_dirs(root):
         if d.is_dir():
-            names.update(p.stem for p in d.glob('*.yaml'))
+            names.update(p.stem for p in d.glob('*.yaml') if p.with_suffix('.pgm').is_file())
     return sorted(names)
 
 

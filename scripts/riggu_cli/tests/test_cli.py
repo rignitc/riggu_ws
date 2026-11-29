@@ -140,7 +140,9 @@ def test_ros_script_sources_profile():
 
 def test_forward_without_container_uses_docker_run(monkeypatch):
     monkeypatch.setattr(context, 'running_container', lambda root=None: None)
-    cmd = context.forward_command(['build'], tty=False, docker_args=('--gpu', 'software'))
+    cmd, cid, _ = context.forward_command(['build'], tty=False,
+                                          docker_args=('--gpu', 'software'))
+    assert cid is None
     assert cmd[0].endswith('scripts/docker_run.sh')
     assert cmd[1:] == ['--gpu', 'software', '/ws/riggu', 'build']
 
@@ -148,12 +150,14 @@ def test_forward_without_container_uses_docker_run(monkeypatch):
 def test_forward_execs_into_running_container(monkeypatch):
     monkeypatch.setattr(context, 'running_container', lambda root=None: 'abc123')
     monkeypatch.setenv('RIGGU_ZENOH_ENDPOINT', 'tcp/pi:7447')
-    cmd = context.forward_command(['teleop'], tty=True)
+    cmd, cid, tag = context.forward_command(['teleop'], tty=True)
+    assert cid == 'abc123' and tag
     assert cmd[:4] == ['docker', 'exec', '-i', '-t']
     assert 'RIGGU_ZENOH_ENDPOINT=tcp/pi:7447' in cmd
-    assert cmd[-3:] == ['abc123', '/ws/riggu', 'teleop']
-    fresh = context.forward_command(['ci'], tty=False, fresh=True)
-    assert fresh[0].endswith('docker_run.sh')
+    assert cmd[-2:] == ['/ws/riggu', 'teleop']
+    assert f'/tmp/riggu-{tag}.pid' in cmd[cmd.index('abc123') + 3]
+    fresh, cid, _ = context.forward_command(['ci'], tty=False, fresh=True)
+    assert fresh[0].endswith('docker_run.sh') and cid is None
 
 
 # --- sim / robot guards -------------------------------------------------------------

@@ -54,6 +54,8 @@ def render(name, python, description, who, year):
             else '    {}\n'),
         f'launch/{name}.launch.py': templates.LAUNCH.format(
             **fmt, node_import='from launch_ros.actions import Node\n' if python else '',
+            substitutions='from launch.substitutions import '
+            + ('LaunchConfiguration, PathJoinSubstitution' if python else 'PathJoinSubstitution'),
             nodes=templates.LAUNCH_NODE.format(**fmt) if python else templates.LAUNCH_NO_NODE),
         'README.md': templates.README.format(
             **fmt, python_rows=templates.PYTHON_ROWS.format(**fmt) if python else '',
@@ -101,7 +103,7 @@ def new(args, ctx):
 
 
 def pr(args, ctx):
-    """Checks, push, gh pr create (never main)."""
+    """Run the checks, push, and open the PR with gh (never from main)."""
     branch = _git('rev-parse', '--abbrev-ref', 'HEAD')
     if branch in ('', 'HEAD'):
         util.die('not on a branch')

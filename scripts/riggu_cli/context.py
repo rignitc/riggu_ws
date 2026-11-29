@@ -15,6 +15,7 @@ import platform
 import shlex
 import shutil
 import subprocess
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTAINER_WS = '/ws'
@@ -117,21 +118,76 @@ def zenoh_endpoint():
             or f'tcp/{ssh_hostname(robot_host())}:7447')
 
 
+def exec_wrapped(cid, inner, tty, tag):
+    """
+    Docker exec command that records the inner process's PID in /tmp/riggu-<tag>.pid.
+
+    `docker exec` does not pass signals on; the PID lets the host side interrupt the
+    inner process group (forward_signals).
+    """
+    cmd = ['docker', 'exec', '-i']
+    if tty:
+        cmd.append('-t')
+    cmd += ['-u', 'riggu', '-w', CONTAINER_WS,
+            '-e', f'RIGGU_HOST={robot_host()}',
+            '-e', f'RIGGU_ZENOH_ENDPOINT={zenoh_endpoint()}',
+            cid, 'bash', '-c', f'echo $$ > /tmp/riggu-{tag}.pid; exec "$@"', 'riggu', *inner]
+    return cmd
+
+
+def interrupt_in_container(cid, tag, sig='INT'):
+    """Send sig to the process group recorded by exec_wrapped."""
+    script = (f'f=/tmp/riggu-{tag}.pid; [ -f $f ] || exit 0; p=$(cat $f); '
+              f'kill -{sig} -- -$p 2>/dev/null || kill -{sig} $p 2>/dev/null; true')
+    subprocess.run(['docker', 'exec', '-u', 'riggu', cid, 'sh', '-c', script],
+                   capture_output=True, timeout=10, check=False)
+
+
+def run_forwarded(cmd, cid, tag):
+    """
+    Run a docker exec command; pass SIGINT/SIGTERM/SIGHUP on to the inner process group.
+
+    With a TTY, Ctrl-C already reaches the container as a keystroke; closing the terminal
+    (SIGHUP, e.g. a VS Code task's trash icon) or a kill would otherwise orphan the launch.
+    """
+    import signal
+
+    # Without a TTY, keep docker exec out of our process group: a group-wide signal would
+    # end the client first, and the inner command's output with it. With a TTY it needs
+    # the terminal's foreground group (keyboard input); Ctrl-C then travels as a keystroke.
+    tty = '-t' in cmd[:4]
+    proc = subprocess.Popen(cmd, process_group=None if tty else 0)
+
+    def relay(signum, frame):
+        # Always SIGINT, like Ctrl-C in a terminal: ros2 launch shuts its nodes down cleanly.
+        interrupt_in_container(cid, tag, 'INT')
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, relay)
+    try:
+        while True:
+            try:
+                return proc.wait()
+            except InterruptedError:
+                continue
+    finally:
+        subprocess.run(['docker', 'exec', '-u', 'riggu', cid, 'rm', '-f', f'/tmp/riggu-{tag}.pid'],
+                       capture_output=True, timeout=10, check=False)
+
+
 def forward_command(argv, tty, fresh=False, docker_args=(), root=ROOT):
     """
     Command line that re-runs `riggu argv` inside the dev container.
 
     Execs into a running container of this checkout unless `fresh`; otherwise starts one
     through docker_run.sh (which builds the image on first use).
+
+    Returns (cmd, cid, tag): cid and tag are None for docker_run.sh (compose run passes
+    signals on itself).
     """
     cid = None if fresh else running_container(root)
     inner = [f'{CONTAINER_WS}/riggu', *argv]
     if cid:
-        cmd = ['docker', 'exec', '-i']
-        if tty:
-            cmd.append('-t')
-        cmd += ['-u', 'riggu', '-w', CONTAINER_WS,
-                '-e', f'RIGGU_HOST={robot_host()}',
-                '-e', f'RIGGU_ZENOH_ENDPOINT={zenoh_endpoint()}']
-        return cmd + [cid, *inner]
-    return [str(root / 'scripts' / 'docker_run.sh'), *docker_args, *inner]
+        tag = f'{os.getpid()}-{int(time.time())}'
+        return exec_wrapped(cid, inner, tty, tag), cid, tag
+    return [str(root / 'scripts' / 'docker_run.sh'), *docker_args, *inner], None, None

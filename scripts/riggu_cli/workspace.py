@@ -29,13 +29,13 @@ def register(reg, subcommands):
 
 
 def docker_ok():
-    """True if the Docker daemon answers."""
+    """Return True if the Docker daemon answers."""
     return bool(shutil.which('docker')) and subprocess.run(
         ['docker', 'info'], capture_output=True, check=False).returncode == 0
 
 
 def image_present():
-    """True if the dev image exists."""
+    """Return True if the dev image exists."""
     return subprocess.run(['docker', 'image', 'inspect', context.IMAGE],
                           capture_output=True, check=False).returncode == 0
 
@@ -69,7 +69,7 @@ def setup(args, ctx):
 
 
 def deps(args, ctx):
-    """vcs import + rosdep."""
+    """Vcs import + rosdep."""
     script = 'mkdir -p src/external\nvcs import --input riggu.repos src/external\n'
     if ctx == 'container':
         script += 'sudo apt-get update -qq\n'
@@ -125,7 +125,7 @@ def repos_names(root=None):
 
 
 def check_ros_distro(rep, ctx):
-    """A non-Jazzy ROS (the host's Lyrical) sourced in this shell."""
+    """Check for a non-Jazzy ROS (the host's Lyrical) sourced in this shell."""
     distro = context.foreign_ros()
     if not distro:
         rep.ok('no other ROS distro sourced')

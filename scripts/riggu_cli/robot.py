@@ -15,6 +15,7 @@ from riggu_cli import context, util
 HOST, ROS = 'host', 'ros'
 SESSION = 'riggu-launch'
 LAUNCH_LOG = '/tmp/riggu-launch.log'
+LAUNCH_WHAT = '/tmp/riggu-launch.what'
 OFFLINE_ENDPOINT = 'tcp/127.0.0.1:17447'
 RVIZ = {'nav': ('riggu_navigation', 'navigation.rviz'),
         'slam': ('riggu_navigation', 'mapping.rviz'),
@@ -33,8 +34,8 @@ def register(reg, subcommands):
                 'deploy, ssh, status, logs, restart, rviz, slam, nav, stop, map')
     sub = subcommands(p, 'action')
 
-    def act(name, func, help, where=HOST):
-        q = sub.add_parser(name, help=help, description=help)
+    def act(name, func, summary, where=HOST):
+        q = sub.add_parser(name, help=summary, description=summary)
         q.set_defaults(func=func, where=where)
         return q
 
@@ -131,8 +132,7 @@ for u in rmw-zenohd drivelink-agent riggu-base; do
   printf '%-16s %s\\n' "$u" "$(systemctl is-active "$u")"
 done
 if tmux has-session -t {SESSION} 2>/dev/null; then
-  echo "launch          running: $(tmux display -p -t {SESSION} '#{{pane_start_command}}' | \\
-    grep -o 'ros2 launch [^|]*' || echo '?')"
+  echo "launch          running: $(cat {LAUNCH_WHAT} 2>/dev/null)"
 else
   echo "launch          none (riggu robot slam / nav)"
 fi
@@ -151,7 +151,7 @@ def status(args, ctx):
 
 
 def logs(args, ctx):
-    """journalctl -u riggu-base, or the launch log."""
+    """Journalctl -u riggu-base, or the launch log."""
     follow = ' -f' if args.follow else ''
     if args.launch:
         script = (f'[ -f {LAUNCH_LOG} ] || {{ echo "no launch log ({LAUNCH_LOG})"; exit 1; }}\n'
@@ -162,7 +162,7 @@ def logs(args, ctx):
 
 
 def restart(args, ctx):
-    """systemctl restart riggu-base."""
+    """Systemctl restart riggu-base."""
     if not util.confirm('restart riggu-base on the Pi? The drive stops and comes back '
                         'disarmed', args.yes):
         return 1
@@ -194,6 +194,7 @@ def _start(ctx, launch, what, assume_yes):
     script = (f'if tmux has-session -t {SESSION} 2>/dev/null; then\n'
               f'  echo "a launch is already running (riggu robot status); riggu robot stop '
               f'first" >&2; exit 3\nfi\n'
+              f'echo {shlex.quote(what)} > {LAUNCH_WHAT}\n'
               f'tmux new-session -d -s {SESSION} -x 200 -y 50 {tmux_cmd}\n'
               f'sleep 3\n'
               f'tmux has-session -t {SESSION} 2>/dev/null || {{ echo "launch exited:"; '
@@ -240,14 +241,15 @@ def stop(args, ctx):
 
 
 def attach(args, ctx):
-    """tmux attach to the launch session."""
+    """Tmux attach to the launch session."""
     return on_pi(ctx, f'tmux attach -t {SESSION}', tty=True, check=False)
 
 
 def map_list(args, ctx):
-    """ls ~/riggu_maps."""
-    return on_pi(ctx, 'ls -1 "$HOME"/riggu_maps/*.yaml 2>/dev/null | xargs -rn1 basename | '
-                 'sed "s/\\.yaml$//" || true')
+    """Ls ~/riggu_maps."""
+    # A map is a .yaml with its .pgm (waypoint tours are .yaml too).
+    return on_pi(ctx, 'for f in "$HOME"/riggu_maps/*.yaml; do '
+                 '[ -f "${f%.yaml}.pgm" ] && basename "${f%.yaml}"; done; true')
 
 
 def map_save(args, ctx):
@@ -258,7 +260,7 @@ def map_save(args, ctx):
 
 
 def map_fetch(args, ctx):
-    """scp ~/riggu_maps/<name>.* into maps/."""
+    """Scp ~/riggu_maps/<name>.* into maps/."""
     if ctx == 'robot':
         util.die('run riggu robot map fetch on the laptop')
     _need_ssh(ctx)

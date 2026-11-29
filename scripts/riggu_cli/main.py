@@ -3,6 +3,7 @@
 import argparse
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 
@@ -33,11 +34,11 @@ class Registry:
         """Start a listing group."""
         self.listing.append((title, []))
 
-    def add(self, name, func, where, help, fresh=False, docker_args=(), **kwargs):
+    def add(self, name, func, where, summary, fresh=False, docker_args=(), **kwargs):
         """Add a top-level command; returns its parser."""
-        parser = self.sub.add_parser(name, help=help, description=help, **kwargs)
+        parser = self.sub.add_parser(name, help=summary, description=summary, **kwargs)
         parser.set_defaults(func=func, where=where, fresh=fresh, docker_args=docker_args)
-        self.listing[-1][1].append((name, help))
+        self.listing[-1][1].append((name, summary))
         return parser
 
 
@@ -49,7 +50,7 @@ def subcommands(parser, title='command'):
 
 
 def build_parser():
-    """The full argparse tree, plus the grouped listing."""
+    """Build the argparse tree and the grouped listing."""
     parser = argparse.ArgumentParser(
         prog='riggu', add_help=True,
         description='Common riggu workspace tasks. Guide: docs/GETTING_STARTED.md')
@@ -79,7 +80,7 @@ def listing_text(listing, ctx):
     width = max(len(name) for _, cmds in listing for name, _ in cmds) + 2
     for title, cmds in listing:
         lines.append(title)
-        lines += [f'  {name:<{width}}{help}' for name, help in cmds]
+        lines += [f'  {name:<{width}}{text}' for name, text in cmds]
         lines.append('')
     lines.append("'riggu <command> --help' for options. "
                  'New here? docs/GETTING_STARTED.md')
@@ -153,14 +154,20 @@ def dispatch(args, argv, ctx):
     """Run args.func here, or re-run riggu in the dev container."""
     if args.where == ROS and ctx == 'host':
         tty = sys.stdin.isatty() and sys.stdout.isatty()
-        cmd = context.forward_command(argv, tty, fresh=args.fresh, docker_args=args.docker_args)
-        if not cmd[0].endswith('docker_run.sh'):
-            util.note(f'riggu: running in container {cmd[-len(argv) - 2][:12]}')
-        os.execvp(cmd[0], cmd)
+        cmd, cid, tag = context.forward_command(argv, tty, fresh=args.fresh,
+                                                docker_args=args.docker_args)
+        if cid is None:
+            os.execvp(cmd[0], cmd)
+        util.note(f'riggu: running in container {cid[:12]}')
+        return context.run_forwarded(cmd, cid, tag)
     if args.where == ROS and ctx in ('native', 'robot') and context.foreign_ros():
         util.die(f'ROS {context.foreign_ros()} is sourced in this shell; riggu needs Jazzy. '
                  'Open a new shell without it.')
     return args.func(args, ctx) or 0
+
+
+def _interrupt(signum, frame):
+    raise KeyboardInterrupt
 
 
 def main(argv=None):
@@ -172,6 +179,9 @@ def main(argv=None):
         print(listing_text(listing, ctx))
         return 0
     args = parser.parse_args(argv)
+    # A closed terminal (SIGHUP) or kill (SIGTERM) shuts down like Ctrl-C (util.wait_child).
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _interrupt)
     if not hasattr(args, 'func'):
         print(listing_text(listing, ctx))
         return 2

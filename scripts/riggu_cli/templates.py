@@ -89,7 +89,7 @@ LAUNCH = '''\
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+{substitutions}
 {node_import}from launch_ros.substitutions import FindPackageShare
 
 
@@ -137,7 +137,7 @@ class Greeter:
         self.prefix = prefix
         self.count = 0
 
-    def next(self):
+    def message(self):
         """Return the next message text."""
         self.count += 1
         return f'{{self.prefix}} {{self.count}}'
@@ -155,7 +155,7 @@ class {cls}(Node):
 
     def tick(self):
         """Publish one greeting."""
-        self.pub.publish(String(data=self.greeter.next()))
+        self.pub.publish(String(data=self.greeter.message()))
 
 
 def main():
@@ -195,8 +195,8 @@ def load(name):
 
 def test_greeter_counts():
     greeter = load('{pkg}_node').Greeter('hi')
-    assert greeter.next() == 'hi 1'
-    assert greeter.next() == 'hi 2'
+    assert greeter.message() == 'hi 1'
+    assert greeter.message() == 'hi 2'
 '''
 
 README = """\

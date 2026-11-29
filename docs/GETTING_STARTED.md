@@ -120,6 +120,17 @@ In RViz:
 
 Maps you save go to `maps/` in the repo. That folder is git-ignored, so maps never end up in a commit.
 
+### Let the robot map by itself
+
+Instead of driving with `riggu slam` + `riggu teleop`, the explorer can map the house for you. With `riggu sim` running (and no `slam` or `nav`):
+
+```bash
+./riggu explore              # terminal 2: Nav2 + SLAM + the explorer, with RViz
+./riggu explore start        # terminal 3, once RViz shows the map
+```
+
+The explorer drives to the nearest unexplored edge of the map (a *frontier*: green in RViz) again and again. When nothing reachable is left, it drives back to where it started and saves the map to `maps/explore_<date>_<time>`. `./riggu explore stop` stops it early. Options: `--max-radius 3` keeps it within 3 m of the start, `--name myhouse` names the map.
+
 ## 6. Use VS Code
 
 Open the repo folder in VS Code. On Windows, use **WSL: Open Folder in WSL** first. Install the recommended extensions when VS Code offers them.
@@ -197,7 +208,7 @@ git add -A && git commit -m "riggu_hello: say hello"
 **Safety first:**
 - `riggu` never arms the motors.
 - Arming is done on the gamepad, with the robot in view: hold **LB + Start** for one second.
-- **Back** disarms, and **B** toggles the stop latch.
+- **Back** disarms, and **B** toggles the stop latch. Both also stop exploration.
 - The robot moves only while LB (or RB, turbo) is held, and the pad always overrides Nav2.
 - The first run of any new configuration happens with the wheels off the ground.
 
@@ -217,12 +228,13 @@ The Pi starts `riggu-base` on boot, which brings up the drive (**disarmed**), li
 | Watch the robot from your laptop | `./riggu robot rviz` (offline hotspot: `--offline`) |
 | Map a room | `./riggu robot slam`, drive with the pad, then `./riggu robot map save room2` |
 | Navigate on a saved map | `./riggu robot nav --map room2`, then 2D Pose Estimate and Goal Pose in `./riggu robot rviz` |
-| See or stop the running slam/nav | `./riggu robot logs --launch -f`, `./riggu robot stop` |
+| Let it map a room by itself | `./riggu robot explore --max-radius 4`, arm, then hold **LB + Y** for one second (again to stop). It returns to its start and saves `~/riggu_maps/explore_<date>_<time>`. Watch with `./riggu robot rviz explore`, pad in hand |
+| See or stop the running slam/nav/explore | `./riggu robot logs --launch -f`, `./riggu robot stop` |
 | Copy a map to your laptop | `./riggu robot map fetch room2` (lands in `maps/`; usable with `./riggu nav --map room2` in sim) |
 | Restart the base | `./riggu robot restart` (it comes back disarmed) |
 | A shell on the Pi | `./riggu robot ssh` |
 
-`robot slam` and `robot nav` ask before starting. They keep running on the Pi in the background (a `tmux` session), so closing your laptop doesn't stop them; `robot stop` does. Keyboard teleop is simulator-only: on the robot, drive with the pad.
+`robot slam`, `robot nav` and `robot explore` ask before starting. They keep running on the Pi in the background (a `tmux` session), so closing your laptop doesn't stop them; `robot stop` does. Keyboard teleop is simulator-only: on the robot, drive with the pad.
 
 Shut the Pi down with `./riggu robot ssh sudo poweroff` before cutting power.
 

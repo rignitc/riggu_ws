@@ -5,7 +5,7 @@ Manual override with a generic USB or Bluetooth gamepad on the Pi: pad teleop, `
 | File | Purpose |
 |---|---|
 | `launch/teleop.launch.py` | `twist_mux` + `stop_latch`; `joy:=true`: `joy_node` + `teleop_twist_joy`; `arm:=true`: `arm_switch`. Args: `cmd_vel_out` (`/cmd_vel_mux`), `nav_in` (`/cmd_vel_nav`), `joy_config`, `mux_config`, `use_sim_time` |
-| `config/joy_generic.yaml` | Every button/axis index, deadman, normal/turbo scales, stop button, arm combo |
+| `config/joy_generic.yaml` | Every button/axis index, deadman, normal/turbo scales, stop button, arm combo, explorer toggle (`explorer` section, read by `riggu_exploration`) |
 | `config/twist_mux.yaml` | Inputs: joy (100, 0.25 s), keyboard `/cmd_vel_key` (50, 0.5 s), nav (10, 0.5 s). Lock: `/estop` (255, 0.5 s heartbeat) |
 | `riggu_teleop/stop_latch.py` | Stop button toggles `/estop` (`std_msgs/Bool`, 10 Hz heartbeat). `~/set` (`std_srvs/SetBool`) latches/releases without the pad |
 | `riggu_teleop/arm_switch.py` | Hold `arm_buttons` for `arm_hold` s → activate `diff_drive_controller` (**arms**); `disarm_button` → deactivate. Hardware not active (DriveLink link loss) → `recover_service` (`/drivelink_diagnostics/recover`) first, then arm |
@@ -20,6 +20,7 @@ Manual override with a generic USB or Bluetooth gamepad on the Pi: pad teleop, `
 | LB + Start, 1 s | Arm (real robot) |
 | Back / Select | Disarm |
 | B | Stop latch on/off |
+| LB + Y, 1 s | Start/stop exploration (armed; `riggu_exploration` running) |
 
 **Behaviour**
 - Motion only while a deadman is held; the joystick always beats `/cmd_vel_key` and `/cmd_vel_nav`.

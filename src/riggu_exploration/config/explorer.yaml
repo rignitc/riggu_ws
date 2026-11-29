@@ -10,8 +10,11 @@ explorer:
     # frontiers: free /map cells (< occupied_threshold) next to unknown, 8-connected
     occupied_threshold: 65
     min_frontier_size: 0.3      # m: shorter clusters are ignored
-    # wavefront from the robot over the global costmap: cells >= max_cost block it
-    max_cost: 253
+    # wavefront from the robot over the global costmap: cells >= max_cost block it and
+    # can't be goals. 0 = set by explore.launch.py to the inflation cost at the footprint's
+    # circumscribed radius (robot.yaml + nav2 inflation): Nav2's inscribed radius is only
+    # 7.5 cm (axle at the front), so cost 253 would allow goals the footprint can't reach.
+    max_cost: 0
     goal_search_radius: 0.3     # m: goal = nearest-to-robot reachable cell this close to it
     size_weight: 0.5            # score = travel distance - size_weight * frontier size
     switch_margin: 1.0          # m of score a new frontier must win by to replace the goal

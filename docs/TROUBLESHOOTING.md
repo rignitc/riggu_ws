@@ -64,6 +64,10 @@ Symptom → check → fix. Pi commands assume `source ~/riggu_ws/scripts/env.sh 
 | Robot stops for no visible reason | `ros2 topic echo /collision_monitor_state` | An obstacle in the Stop zone, or a stale scan. Drive away from it; turning in place checks only the footprint + 3 cm |
 | Robot hits low objects | The C1 scans one plane ~14 cm up | Known limitation; anything lower, matte black or glass is invisible |
 | A launch started over SSH won't stop | Background jobs ignore SIGINT | Start with `setsid`, stop with SIGTERM to the process group; SIGKILL a node stuck in shutdown |
+| Explorer won't start (pad or `explore start`) | Not armed, Nav2 not up yet, or no `map → base_footprint` | Arm first (LB + Start); wait for `bt_navigator` active; `ros2 topic echo /explorer/state`. The launch log says why |
+| Exploration stops by itself | Disarm, `/estop`, or LB + Y held again | Re-arm, release the latch, then LB + Y |
+| Finishes with rooms unexplored | Their frontiers are under `min_frontier_size`, outside `max_radius`/bounds, behind inflated doorways, or blacklisted after failed goals | RViz *Frontiers* (grey = unreachable, spheres = blacklist); lower `min_frontier_size`, widen the bounds, or drive closer with the pad and restart |
+| Same goal tried over and over | Goals keep getting preempted (`switch_margin` too small) | Raise `switch_margin` |
 
 ## riggu CLI and the dev container
 

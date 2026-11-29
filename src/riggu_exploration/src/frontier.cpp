@@ -192,7 +192,7 @@ std::vector<Frontier> find_frontiers(
 
 void score_frontiers(
   std::vector<Frontier> & frontiers, const CostGrid & costmap,
-  const std::vector<double> & distances, const SearchParams & params,
+  const std::vector<double> & distances, const SearchParams & params, const Bounds & bounds,
   const Blacklist & blacklist)
 {
   const int r = costmap.resolution > 0.0 ?
@@ -219,7 +219,7 @@ void score_frontiers(
           const double d = distances[costmap.index(ci + di, cj + dj)];
           if (d < f.distance) {
             const Point g = costmap.center(ci + di, cj + dj);
-            if (blacklist.contains(g)) {
+            if (!bounds.contains(g) || blacklist.contains(g)) {
               continue;
             }
             f.distance = d;

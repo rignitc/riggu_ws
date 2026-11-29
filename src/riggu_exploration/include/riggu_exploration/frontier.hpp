@@ -125,10 +125,11 @@ std::vector<Frontier> find_frontiers(
   const Blacklist & blacklist);
 
 // Fills reachable/goal/distance/score of every frontier from a wavefront over costmap and
-// sorts them, best (lowest score) first; unreachable ones last.
+// sorts them, best (lowest score) first; unreachable ones last. Goal cells must be inside
+// the bounds and outside the blacklist.
 void score_frontiers(
   std::vector<Frontier> & frontiers, const CostGrid & costmap,
-  const std::vector<double> & distances, const SearchParams & params,
+  const std::vector<double> & distances, const SearchParams & params, const Bounds & bounds,
   const Blacklist & blacklist);
 
 // Held-button toggle: fires once when every button in `buttons` has been held for `hold`

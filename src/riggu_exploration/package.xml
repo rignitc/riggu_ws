@@ -28,6 +28,8 @@
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>nav2_lifecycle_manager</exec_depend>
   <exec_depend>nav2_map_server</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>riggu_description</exec_depend>
   <exec_depend>riggu_navigation</exec_depend>
   <exec_depend>riggu_teleop</exec_depend>
 
@@ -38,7 +40,7 @@
   <test_depend>launch_testing</test_depend>
   <test_depend>launch_testing_ament_cmake</test_depend>
   <test_depend>lifecycle_msgs</test_depend>
-  <test_depend>python3-yaml</test_depend>
+  <test_depend>python3-numpy</test_depend>
   <test_depend>rclpy</test_depend>
   <test_depend>riggu_bringup</test_depend>
   <test_depend>tf2_ros_py</test_depend>

@@ -140,7 +140,12 @@ public:
     replan_period_ = declare_parameter("replan_period", 2.0);
     params_.occupied_threshold = declare_parameter("occupied_threshold", 65);
     params_.min_frontier_size = declare_parameter("min_frontier_size", 0.3);
-    params_.max_cost = static_cast<uint8_t>(declare_parameter("max_cost", 253));
+    // 0: unset (explore.launch.py sets the cost at the footprint's circumscribed radius)
+    const int64_t max_cost = declare_parameter("max_cost", 0);
+    params_.max_cost = static_cast<uint8_t>(max_cost > 0 && max_cost < 254 ? max_cost : 253);
+    if (max_cost <= 0) {
+      RCLCPP_WARN(get_logger(), "max_cost unset: 253 (inscribed); goals may hug walls");
+    }
     params_.size_weight = declare_parameter("size_weight", 0.5);
     params_.goal_search_radius = declare_parameter("goal_search_radius", 0.3);
     blacklist_.radius = declare_parameter("blacklist_radius", 0.5);
@@ -393,6 +398,7 @@ private:
   {
     const uint64_t seq = ++goal_seq_;
     active_seq_ = seq;
+    stopped_seq_.reset();
     goal_ = goal;
     best_progress_ = std::numeric_limits<double>::infinity();
     last_progress_ = now();
@@ -410,11 +416,11 @@ private:
     options.goal_response_callback = [this, seq](GoalHandle::SharedPtr handle) {
         if (!handle) {
           on_result(seq, rclcpp_action::ResultCode::ABORTED);
-          return;
-        }
-        if (seq != active_seq_ && active_seq_ == 0) {
+        } else if (seq == active_seq_) {
+          goal_handle_ = handle;
+        } else if (stopped_seq_ == seq) {
           nav_client_->async_cancel_goal(handle);  // stopped before it was accepted
-        }
+        }  // else a newer goal preempts it
       };
     options.result_callback = [this, seq](const GoalHandle::WrappedResult & result) {
         on_result(seq, result.code);
@@ -422,11 +428,23 @@ private:
     nav_client_->async_send_goal(msg, options);
   }
 
+  // Stops the robot: cancels our goal (by handle; a cancel-all would also hit other
+  // clients' goals). Only for stop/finish without return: when switching goals, the new one
+  // preempts the old in bt_navigator, and a cancel racing that preemption aborts both.
   void cancel_goal()
   {
-    if (active_seq_ != 0) {
-      nav_client_->async_cancel_all_goals();
+    if (goal_handle_) {
+      nav_client_->async_cancel_goal(goal_handle_);
+    } else if (active_seq_ != 0) {
+      stopped_seq_ = active_seq_;  // not accepted yet: cancel it when it is
     }
+    goal_handle_.reset();
+    drop_goal();
+  }
+
+  // Forgets the goal (its result is ignored); Nav2 keeps it until the next goal preempts it.
+  void drop_goal()
+  {
     active_seq_ = 0;
     goal_.reset();
   }
@@ -437,6 +455,7 @@ private:
       return;  // preempted by a newer goal, or cancelled by stop()
     }
     active_seq_ = 0;
+    goal_handle_.reset();
     const bool ok = code == rclcpp_action::ResultCode::SUCCEEDED;
     if (state_ == State::Returning) {
       if (!ok) {
@@ -484,7 +503,7 @@ private:
 
     auto frontiers = find_frontiers(map_, params_, bounds_, blacklist_);
     const auto distances = wavefront(costmap_, *robot, params_.max_cost);
-    score_frontiers(frontiers, costmap_, distances, params_, blacklist_);
+    score_frontiers(frontiers, costmap_, distances, params_, bounds_, blacklist_);
     publish_markers(frontiers);
 
     if (frontiers.empty() || !frontiers.front().reachable) {
@@ -537,7 +556,7 @@ private:
       get_logger(), "no progress to (%.2f, %.2f) for %.0f s: blacklisted", goal_->x, goal_->y,
       progress_timeout_);
     blacklist_.add(*goal_);
-    cancel_goal();  // tick() picks another frontier
+    drop_goal();  // tick() sends another frontier, which preempts it
   }
 
   // ---- saving ----
@@ -726,6 +745,8 @@ private:
   std::optional<Point> goal_;
   uint64_t goal_seq_{0};
   uint64_t active_seq_{0};
+  GoalHandle::SharedPtr goal_handle_;
+  std::optional<uint64_t> stopped_seq_;
   double best_progress_{0.0};
   rclcpp::Time last_progress_;
   int64_t no_frontier_count_{0};

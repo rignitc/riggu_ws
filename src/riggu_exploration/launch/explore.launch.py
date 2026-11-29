@@ -22,16 +22,55 @@ start pose and saves the map + pose graph to map_dir (default $RIGGU_MAP_DIR or
 ~/riggu_maps).
 """
 
+import math
+
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import (DeclareLaunchArgument, GroupAction, IncludeLaunchDescription,
+                            OpaqueFunction)
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
+from riggu_description import robot as robot_yaml
+import yaml
 
 # Launch args that override explorer.yaml when set (non-empty).
 OVERRIDES = {'max_radius': float, 'bounds_file': str, 'map_name': str, 'map_dir': str,
              'time_limit': float}
+
+
+def circumscribed_cost(footprint, padding, cost_scaling_factor):
+    """
+    Nav2 inflation cost at the padded footprint's circumscribed radius.
+
+    Cells at or above it are closer to an obstacle than the footprint's farthest corner, so
+    some heading collides there. Nav2's INSCRIBED cost (253) uses the inscribed radius,
+    which is only the axle-to-front distance on riggu.
+    """
+    pts = [[x + math.copysign(padding, x), y + math.copysign(padding, y)] for x, y in footprint]
+
+    def edge_distance(a, b):
+        (ax, ay), (bx, by) = a, b
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy)))
+        return math.hypot(ax + t * dx, ay + t * dy)
+    inscribed = min(edge_distance(pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts)))
+    circumscribed = max(math.hypot(x, y) for x, y in pts)
+    return int(252 * math.exp(-cost_scaling_factor * (circumscribed - inscribed)))
+
+
+def max_cost(context):
+    """max_cost for the explorer: the yaml's, or the circumscribed cost when it is 0."""
+    def load(name):
+        with open(LaunchConfiguration(name).perform(context), encoding='utf-8') as f:
+            return yaml.safe_load(f)
+    configured = load('params_file')['explorer']['ros__parameters'].get('max_cost', 0)
+    if configured:
+        return configured
+    costmap = load('nav_params_file')['global_costmap']['global_costmap']['ros__parameters']
+    robot = robot_yaml.load(LaunchConfiguration('robot_config').perform(context))
+    return circumscribed_cost(robot_yaml.footprint(robot), costmap['footprint_padding'],
+                              costmap['inflation_layer']['cost_scaling_factor'])
 
 
 def overrides(context):
@@ -46,7 +85,8 @@ def overrides(context):
 
 def explorer(context, use_sim_time):
     """Start the explorer: explorer.yaml, the pad's explorer section, launch overrides."""
-    params = {'use_sim_time': use_sim_time, **overrides(context)}
+    params = {'use_sim_time': use_sim_time, 'max_cost': max_cost(context),
+              **overrides(context)}
     return [Node(package='riggu_exploration', executable='explorer', name='explorer',
                  output='screen',
                  parameters=[LaunchConfiguration('params_file'),
@@ -68,6 +108,10 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'nav_params_file', default_value=PathJoinSubstitution(
                 [FindPackageShare('riggu_navigation'), 'config', 'nav2_params.yaml'])),
+        DeclareLaunchArgument(
+            'robot_config', default_value=PathJoinSubstitution(
+                [FindPackageShare('riggu_description'), 'config', 'robot.yaml']),
+            description='Dimensions file (footprint -> max_cost)'),
         DeclareLaunchArgument('max_radius', default_value='',
                               description='m from the start pose (0 = unbounded); '
                                           'default: explorer.yaml'),
@@ -82,11 +126,13 @@ def generate_launch_description():
                               description='s from start; default: explorer.yaml'),
         DeclareLaunchArgument('rviz', default_value='false',
                               description='Open rviz/exploration.rviz (dev machine only)'),
-        IncludeLaunchDescription(
+        # scoped: the include's params_file (Nav2's) must not replace ours
+        GroupAction(scoped=True, actions=[IncludeLaunchDescription(
             PathJoinSubstitution(
                 [FindPackageShare('riggu_navigation'), 'launch', 'navigation.launch.py']),
             launch_arguments={'slam': 'true', 'use_sim_time': use_sim_time,
-                              'params_file': LaunchConfiguration('nav_params_file')}.items()),
+                              'params_file': LaunchConfiguration('nav_params_file'),
+                              'robot_config': LaunchConfiguration('robot_config')}.items())]),
         # map_saver for the explorer's auto-save (same thresholds as scripts/save_map.sh)
         Node(package='nav2_map_server', executable='map_saver_server', name='map_saver',
              output='screen',

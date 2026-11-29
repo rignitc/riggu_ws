@@ -235,7 +235,7 @@ TEST(Score, NearestWinsWithoutSizeWeight)
   auto frontiers = riggu_exploration::find_frontiers(w.map, params, {}, {});
   ASSERT_EQ(frontiers.size(), 2u);
   auto d = riggu_exploration::wavefront(w.costmap, w.robot, params.max_cost);
-  riggu_exploration::score_frontiers(frontiers, w.costmap, d, params, {});
+  riggu_exploration::score_frontiers(frontiers, w.costmap, d, params, {}, {});
   EXPECT_TRUE(frontiers[0].reachable);
   EXPECT_LT(frontiers[0].centroid.x, 1.5);
   EXPECT_LT(frontiers[0].score, frontiers[1].score);
@@ -251,7 +251,7 @@ TEST(Score, SizeWeightPrefersLargeFrontiers)
   params.size_weight = 10.0;
   auto frontiers = riggu_exploration::find_frontiers(w.map, params, {}, {});
   auto d = riggu_exploration::wavefront(w.costmap, w.robot, params.max_cost);
-  riggu_exploration::score_frontiers(frontiers, w.costmap, d, params, {});
+  riggu_exploration::score_frontiers(frontiers, w.costmap, d, params, {}, {});
   ASSERT_EQ(frontiers.size(), 2u);
   EXPECT_GT(frontiers[0].centroid.x, 2.0);
 }
@@ -264,14 +264,14 @@ TEST(Score, UnreachableFrontiersSortLast)
   set_rect<uint8_t>(w.costmap, 10, 0, 10, 19, riggu_exploration::kLethal);
   auto frontiers = riggu_exploration::find_frontiers(w.map, params, {}, {});
   auto d = riggu_exploration::wavefront(w.costmap, w.robot, params.max_cost);
-  riggu_exploration::score_frontiers(frontiers, w.costmap, d, params, {});
+  riggu_exploration::score_frontiers(frontiers, w.costmap, d, params, {}, {});
   ASSERT_EQ(frontiers.size(), 2u);
   EXPECT_FALSE(frontiers[0].reachable);
   EXPECT_FALSE(frontiers[1].reachable);
 
   // malformed distances: nothing is reachable
   frontiers = riggu_exploration::find_frontiers(w.map, params, {}, {});
-  riggu_exploration::score_frontiers(frontiers, w.costmap, {}, params, {});
+  riggu_exploration::score_frontiers(frontiers, w.costmap, {}, params, {}, {});
   EXPECT_FALSE(frontiers[0].reachable);
 }
 
@@ -285,12 +285,30 @@ TEST(Score, BlacklistedGoalsAreSkipped)
   Blacklist blacklist;
   blacklist.radius = 0.5;
   blacklist.add({0.8, 0.5});  // around the near frontier's goal cells, not its cells
-  riggu_exploration::score_frontiers(frontiers, w.costmap, d, params, blacklist);
+  riggu_exploration::score_frontiers(frontiers, w.costmap, d, params, {}, blacklist);
   for (const Frontier & f : frontiers) {
     if (f.reachable) {
       EXPECT_FALSE(blacklist.contains(f.goal));
     }
   }
+}
+
+TEST(Score, GoalsStayInsideBounds)
+{
+  TwoFrontiers w;
+  SearchParams params;
+  params.size_weight = 0.0;
+  Bounds bounds;
+  bounds.center = w.robot;
+  bounds.max_radius = 0.95;  // the near frontier is ~0.9 m from the robot, its goal ~0.6 m
+  auto frontiers = riggu_exploration::find_frontiers(w.map, params, {}, {});
+  auto d = riggu_exploration::wavefront(w.costmap, w.robot, params.max_cost);
+  riggu_exploration::score_frontiers(frontiers, w.costmap, d, params, bounds, {});
+  ASSERT_TRUE(frontiers[0].reachable);
+  EXPECT_TRUE(bounds.contains(frontiers[0].goal));
+  bounds.max_radius = 0.5;  // every goal cell (within 0.3 m of a frontier) is outside
+  riggu_exploration::score_frontiers(frontiers, w.costmap, d, params, bounds, {});
+  EXPECT_FALSE(frontiers[0].reachable);
 }
 
 TEST(HoldToggle, FiresOnceAfterHold)

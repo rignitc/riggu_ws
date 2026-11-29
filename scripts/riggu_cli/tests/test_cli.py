@@ -31,6 +31,9 @@ def parse(*argv):
     (['sim', '--headless'], sim.sim, main.ROS),
     (['nav', '--map', 'house'], sim.nav, main.ROS),
     (['teleop'], sim.teleop, main.ROS),
+    (['explore'], sim.explore, main.ROS),
+    (['explore', 'start'], sim.explore, main.ROS),
+    (['robot', 'explore', '--max-radius', '3'], robot.explore, main.HOST),
     (['map', 'save', 'room'], sim.map_save, main.ROS),
     (['robot', 'status'], robot.status, main.HOST),
     (['robot', 'rviz', '--offline'], robot.rviz, main.ROS),
@@ -182,6 +185,27 @@ def test_robot_launch_needs_confirmation_without_terminal(monkeypatch):
     monkeypatch.setattr(sys.stdin, 'isatty', lambda: False)
     with pytest.raises(util.Fail, match='--yes'):
         robot.slam(parse('robot', 'slam'), 'host')
+
+
+def test_explore_launch_args():
+    args = parse('explore', '--max-radius', '2.5', '--name', 'house2', '--bounds', 'b.yaml')
+    assert sim.explore_launch_args(args) == {'max_radius': 2.5, 'map_name': 'house2',
+                                             'bounds_file': 'b.yaml'}
+    assert sim.explore_launch_args(parse('explore')) == {}
+    with pytest.raises(util.Fail):
+        sim.explore_launch_args(parse('explore', '--name', '../x'))
+    with pytest.raises(SystemExit):
+        parse('explore', 'go')
+
+
+def test_robot_explore_launches_but_never_starts(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(robot, '_start', lambda ctx, line, what, yes: seen.update(line=line))
+    robot.explore(parse('robot', 'explore', '--max-radius', '3', '-y'), 'host')
+    assert seen['line'] == 'ros2 launch riggu_exploration explore.launch.py max_radius:=3.0'
+    with pytest.raises(SystemExit):
+        parse('robot', 'explore', 'start')
+    assert '/explorer/start' not in Path(robot.__file__).read_text()
 
 
 def test_robot_commands_never_arm():

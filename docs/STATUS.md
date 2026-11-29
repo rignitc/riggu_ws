@@ -13,7 +13,7 @@ Updated 2026-11-29. Next phase: **9** (in review); after merge: tag `v1.0`. Run 
 | 6 | EKF fusion | done | `phase/6-ekf` · [PR #8](https://github.com/taruntom1/riggu_ws/pull/8) |
 | 7 | Mapping and localisation | done | `phase/7-mapping` · [PR #9](https://github.com/taruntom1/riggu_ws/pull/9) |
 | 8 | Navigation | done | `phase/8-navigation` · [PR #10](https://github.com/taruntom1/riggu_ws/pull/10) |
-| 9 | Hardening and docs | review | `phase/9-hardening` · PR_LINK |
+| 9 | Hardening and docs | review | `phase/9-hardening` · [PR #11](https://github.com/taruntom1/riggu_ws/pull/11) |
 
 States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blocked`
 

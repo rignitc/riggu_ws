@@ -384,7 +384,7 @@ private:
       (now() - start_time_).seconds());
     if (return_to_start_) {
       set_state(State::Returning);
-      send_goal(*start_pose_, start_pose_->x + 1.0, start_pose_->y);  // face +x of the start
+      send_goal(*start_pose_);
       RCLCPP_INFO(get_logger(), "returning to (%.2f, %.2f)", start_pose_->x, start_pose_->y);
     } else {
       cancel_goal();
@@ -394,8 +394,12 @@ private:
 
   // ---- Nav2 goals ----
 
-  void send_goal(const Point & goal, double look_x, double look_y)
+  // The goal heading is the approach direction (robot -> goal): the C1 sees all around,
+  // and turning on the spot at a goal next to a wall is what MPPI is worst at.
+  void send_goal(const Point & goal)
   {
+    const auto robot = robot_pose();
+    const double yaw = robot ? std::atan2(goal.y - robot->y, goal.x - robot->x) : 0.0;
     const uint64_t seq = ++goal_seq_;
     active_seq_ = seq;
     stopped_seq_.reset();
@@ -408,7 +412,6 @@ private:
     msg.pose.header.stamp = now();
     msg.pose.pose.position.x = goal.x;
     msg.pose.pose.position.y = goal.y;
-    const double yaw = std::atan2(look_y - goal.y, look_x - goal.x);
     msg.pose.pose.orientation.z = std::sin(yaw / 2);
     msg.pose.pose.orientation.w = std::cos(yaw / 2);
 
@@ -528,7 +531,7 @@ private:
     RCLCPP_INFO(
       get_logger(), "frontier %.1f m long, %.1f m away -> goal (%.2f, %.2f)", best.size,
       best.distance, best.goal.x, best.goal.y);
-    send_goal(best.goal, best.centroid.x, best.centroid.y);
+    send_goal(best.goal);
   }
 
   bool near(const Frontier & f, const Point & goal) const

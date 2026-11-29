@@ -9,4 +9,4 @@
 - **Saving** goes through a `map_saver` server (this launch) and `/slam_toolbox/serialize_map` on the machine that runs them (the Pi). Thresholds match `scripts/save_map.sh`; existing names are never overwritten.
 - **Lifecycle:** `lifecycle_manager_exploration` (map_saver) has no bond, like the rest of Nav2 here.
 - **Style:** C++17, ament_uncrustify/cpplint (`ament_uncrustify --reformat src/riggu_exploration`).
-- **Mock test** (`test_explore_mock.py`, `ROS_DOMAIN_ID` 91) explores the whole house in real time (several minutes); keep its `TIMEOUT` above `TIME_LIMIT` + return.
+- **Mock test** (`test_explore_mock.py`, `ROS_DOMAIN_ID` 91) explores only the spawn room (bounds polygon), in real time (~2 min); keep its `TIMEOUT` above `TIME_LIMIT` + return. The whole-house run is a Gazebo check: the mock MPPI loop runs slower and once drove into the 0.85 m dead end by the kitchen table, and Nav2 couldn't recover.

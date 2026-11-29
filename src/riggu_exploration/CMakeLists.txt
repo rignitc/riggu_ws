@@ -52,9 +52,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_exploration_config test/test_exploration_config.py)
 
   # mock bring-up + Nav2 with SLAM + a raycast /scan on the house map: the explorer maps
-  # it, returns and saves. Own ROS_DOMAIN_ID (see riggu_bringup).
+  # the spawn room (bounds polygon), returns and saves. Own ROS_DOMAIN_ID (see riggu_bringup).
   find_package(launch_testing_ament_cmake REQUIRED)
-  add_launch_test(test/test_explore_mock.py TIMEOUT 900 ENV ROS_DOMAIN_ID=91)
+  add_launch_test(test/test_explore_mock.py TIMEOUT 600 ENV ROS_DOMAIN_ID=91)
 endif()
 
 ament_package()

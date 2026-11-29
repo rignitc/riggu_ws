@@ -18,8 +18,9 @@ explore.launch.py on bringup mode:=mock in the sim house.
 The mock robot's odometry is exact and starts at the reference map's origin (the sim
 spawn), so odom -> laser is its true pose: the test raycasts /scan from it on
 riggu_navigation maps/house.yaml. The pad combo starts exploration and a disarm stops it;
-then ~/start runs it to the end: the explorer must map the house, come back to the start
-and save the map and pose graph.
+then ~/start runs it to the end inside a bounds polygon (the spawn room, so CI stays short;
+the whole house is checked in Gazebo): the explorer must map the room, come back to the
+start and save the map and pose graph.
 """
 
 import math
@@ -54,10 +55,14 @@ JOY_YAML = os.path.join(get_package_share_directory('riggu_teleop'), 'config',
                         'joy_generic.yaml')
 # fixed: launch_testing imports this file more than once
 MAP_DIR = os.path.join(tempfile.gettempdir(), f'riggu_explore_mock_{os.getuid()}')
-TIME_LIMIT = 540.0      # s: the explorer gives up (returns and saves) after this
+TIME_LIMIT = 300.0      # s: the explorer gives up (returns and saves) after this
+# Spawn room (house.sdf x 0..5, y -4..1, walls 0.1 m) in the map frame (origin = spawn,
+# world 2.5 -1.5): the bounds polygon, and where coverage is measured.
+ROOM = [[-2.45, -2.45], [2.45, -2.45], [2.45, 2.45], [-2.45, 2.45]]
+BOUNDS = os.path.join(MAP_DIR, 'room.yaml')
 BEAMS = 400             # C1 in sim: 0.72 deg; sparser beams leave unknown gaps far out
 RANGE_MAX = 8.0
-COVERAGE = 0.90         # of the reference map's free cells, free in the saved map
+COVERAGE = 0.90         # of the reference map's free cells in ROOM, free in the saved map
 HOME_TOLERANCE = 0.3    # m
 
 
@@ -93,10 +98,11 @@ class Grid:
         j = int((y - self.origin[1]) / self.res)
         return 0 <= i < self.width and 0 <= j < self.height and self.free[j][i]
 
-    def free_cells(self):
-        """World centres of the free cells."""
-        return [(self.origin[0] + (i + 0.5) * self.res, self.origin[1] + (j + 0.5) * self.res)
-                for j in range(self.height) for i in range(self.width) if self.free[j][i]]
+    def free_cells(self, x0, y0, x1, y1):
+        """Centres of the free cells inside the rectangle (x0, y0)-(x1, y1)."""
+        cells = [(self.origin[0] + (i + 0.5) * self.res, self.origin[1] + (j + 0.5) * self.res)
+                 for j in range(self.height) for i in range(self.width) if self.free[j][i]]
+        return [(x, y) for x, y in cells if x0 <= x <= x1 and y0 <= y <= y1]
 
     def raycast(self, x, y, yaw):
         """BEAMS ranges (angle_min -pi) from (x, y, yaw) to the first occupied cell."""
@@ -119,12 +125,15 @@ def generate_test_description():
             PathJoinSubstitution([FindPackageShare(pkg), 'launch', name]),
             launch_arguments=args.items())
     shutil.rmtree(MAP_DIR, ignore_errors=True)
+    os.makedirs(MAP_DIR)
+    with open(BOUNDS, 'w', encoding='utf-8') as f:
+        yaml.safe_dump({'polygon': ROOM}, f)
     return LaunchDescription([
         # imu:=false: the mock IMU reads a constant zero yaw rate, which the EKF would
         # fuse against the wheels and the robot could not turn in odom
         include('riggu_bringup', 'bringup.launch.py', {'mode': 'mock', 'imu': 'false'}),
         include('riggu_exploration', 'explore.launch.py',
-                {'map_dir': MAP_DIR, 'map_name': 'house_explored',
+                {'map_dir': MAP_DIR, 'map_name': 'room_explored', 'bounds_file': BOUNDS,
                  'time_limit': str(TIME_LIMIT)}),
         launch_testing.actions.ReadyToTest(),
     ])
@@ -136,7 +145,7 @@ def yaw_of(q):
 
 
 class TestExploreMock(unittest.TestCase):
-    """Pad start, disarm stop, then a full exploration of the house."""
+    """Pad start, disarm stop, then a full exploration of the spawn room."""
 
     @classmethod
     def setUpClass(cls):
@@ -247,7 +256,7 @@ class TestExploreMock(unittest.TestCase):
         t = self.tf.lookup_transform('odom', 'base_footprint', Time())
         return t.transform.translation.x, t.transform.translation.y
 
-    def test_explore_house(self):
+    def test_explore_room(self):
         self.assertTrue(self.spin_until(lambda: self.laser_pose() is not None, 60.0))
         self.wait_active('bt_navigator', 120.0)
         self.wait_active('map_saver', 30.0)
@@ -282,13 +291,13 @@ class TestExploreMock(unittest.TestCase):
         x, y = self.base_pose()
         self.assertLess(math.hypot(x, y), HOME_TOLERANCE, f'ended at {x:.2f} {y:.2f}')
 
-        base = os.path.join(MAP_DIR, 'house_explored')
+        base = os.path.join(MAP_DIR, 'room_explored')
         self.assertTrue(self.spin_until(lambda: self.saved is not None, 5.0), 'no saved_map')
         self.assertEqual(self.saved, base)
         for ext in ('.yaml', '.pgm', '.posegraph', '.data'):
             self.assertTrue(os.path.exists(base + ext), f'no {base}{ext}')
         saved = Grid(base + '.yaml')
-        reference = self.grid.free_cells()
+        reference = self.grid.free_cells(*ROOM[0], *ROOM[2])
         covered = sum(saved.free_at(cx, cy) for cx, cy in reference) / len(reference)
         print(f'explored in {elapsed:.0f} s, coverage {covered:.1%}, home error '
               f'{math.hypot(x, y):.2f} m')

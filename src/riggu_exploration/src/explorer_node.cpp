@@ -331,10 +331,15 @@ private:
       });
   }
 
-  std::optional<Point> robot_pose()
+  // With `yaw`, also the robot's heading in the global frame.
+  std::optional<Point> robot_pose(double * yaw = nullptr)
   {
     try {
       const auto t = tf_buffer_.lookupTransform(global_frame_, robot_frame_, tf2::TimePointZero);
+      if (yaw) {
+        const auto & q = t.transform.rotation;
+        *yaw = std::atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
+      }
       return Point{t.transform.translation.x, t.transform.translation.y};
     } catch (const tf2::TransformException & e) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "no robot pose: %s", e.what());
@@ -353,7 +358,8 @@ private:
     if (require_armed_ && !armed_.value_or(false)) {
       return controller_ + " is not active (arm with the pad first)";
     }
-    const auto pose = robot_pose();
+    double yaw = 0.0;
+    const auto pose = robot_pose(&yaw);
     if (!pose) {
       return "no " + global_frame_ + " -> " + robot_frame_ + " transform yet";
     }
@@ -361,6 +367,7 @@ private:
       return "Nav2 navigate_to_pose is not up";
     }
     start_pose_ = *pose;
+    start_yaw_ = yaw;
     start_time_ = now();
     bounds_.center = *pose;
     blacklist_.points.clear();
@@ -387,8 +394,10 @@ private:
     if (return_to_start_) {
       return_tries_ = 1;
       set_state(State::Returning);
-      send_goal(*start_pose_);
-      RCLCPP_INFO(get_logger(), "returning to (%.2f, %.2f)", start_pose_->x, start_pose_->y);
+      send_goal(*start_pose_, start_yaw_);
+      RCLCPP_INFO(
+        get_logger(), "returning to (%.2f, %.2f, %.0f deg)", start_pose_->x, start_pose_->y,
+        start_yaw_ * 180 / M_PI);
     } else {
       cancel_goal();
       save();
@@ -397,12 +406,17 @@ private:
 
   // ---- Nav2 goals ----
 
-  // The goal heading is the approach direction (robot -> goal): the C1 sees all around,
-  // and turning on the spot at a goal next to a wall is what MPPI is worst at.
-  void send_goal(const Point & goal)
+  // Frontier goals head along the approach (robot -> goal): the C1 sees all around, and
+  // turning on the spot at a goal next to a wall is what MPPI is worst at. The return goal
+  // passes the start heading, so the robot ends as it started.
+  void send_goal(const Point & goal, std::optional<double> heading = std::nullopt)
   {
-    const auto robot = robot_pose();
-    const double yaw = robot ? std::atan2(goal.y - robot->y, goal.x - robot->x) : 0.0;
+    double yaw = 0.0;
+    if (heading) {
+      yaw = *heading;
+    } else if (const auto robot = robot_pose()) {
+      yaw = std::atan2(goal.y - robot->y, goal.x - robot->x);
+    }
     const uint64_t seq = ++goal_seq_;
     active_seq_ = seq;
     stopped_seq_.reset();
@@ -469,7 +483,7 @@ private:
         RCLCPP_WARN(
           get_logger(), "return to start failed; attempt %ld of %ld", return_tries_,
           return_attempts_);
-        send_goal(*start_pose_);
+        send_goal(*start_pose_, start_yaw_);
         return;
       }
       if (!ok) {
@@ -758,6 +772,7 @@ private:
   bool arm_request_pending_{false};
   std::chrono::steady_clock::time_point arm_request_time_;
   std::optional<Point> start_pose_;
+  double start_yaw_{0.0};
   rclcpp::Time start_time_;
   std::optional<Point> goal_;
   uint64_t goal_seq_{0};

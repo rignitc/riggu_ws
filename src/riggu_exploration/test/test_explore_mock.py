@@ -64,6 +64,7 @@ BEAMS = 400             # C1 in sim: 0.72 deg; sparser beams leave unknown gaps 
 RANGE_MAX = 8.0
 COVERAGE = 0.90         # of the reference map's free cells in ROOM, free in the saved map
 HOME_TOLERANCE = 0.3    # m
+HEADING_TOLERANCE = 0.4  # rad: nav2 yaw_goal_tolerance 0.25 + slack
 
 
 def read_pgm(yaml_path):
@@ -253,8 +254,10 @@ class TestExploreMock(unittest.TestCase):
                                   req).ok)
 
     def base_pose(self):
+        """(x, y, yaw) of base_footprint in odom."""
         t = self.tf.lookup_transform('odom', 'base_footprint', Time())
-        return t.transform.translation.x, t.transform.translation.y
+        return (t.transform.translation.x, t.transform.translation.y,
+                yaw_of(t.transform.rotation))
 
     def test_explore_room(self):
         self.assertTrue(self.spin_until(lambda: self.laser_pose() is not None, 60.0))
@@ -279,6 +282,7 @@ class TestExploreMock(unittest.TestCase):
         self.switch(activate=True)
 
         # a full run from ~/start (the armed poll runs at 2 Hz)
+        start_yaw = self.base_pose()[2]
         self.assertTrue(self.spin_until(
             lambda: self.call(Trigger, '/explorer/start', Trigger.Request()).success, 10.0),
             'explorer/start refused while armed')
@@ -288,8 +292,11 @@ class TestExploreMock(unittest.TestCase):
         elapsed = time.monotonic() - start
         self.assertIn('returning', self.states)
 
-        x, y = self.base_pose()
+        x, y, yaw = self.base_pose()
         self.assertLess(math.hypot(x, y), HOME_TOLERANCE, f'ended at {x:.2f} {y:.2f}')
+        heading = abs(math.remainder(yaw - start_yaw, 2 * math.pi))
+        self.assertLess(heading, HEADING_TOLERANCE,
+                        f'ended facing {yaw:.2f} rad, started facing {start_yaw:.2f}')
 
         base = os.path.join(MAP_DIR, 'room_explored')
         self.assertTrue(self.spin_until(lambda: self.saved is not None, 5.0), 'no saved_map')
@@ -300,7 +307,7 @@ class TestExploreMock(unittest.TestCase):
         reference = self.grid.free_cells(*ROOM[0], *ROOM[2])
         covered = sum(saved.free_at(cx, cy) for cx, cy in reference) / len(reference)
         print(f'explored in {elapsed:.0f} s, coverage {covered:.1%}, home error '
-              f'{math.hypot(x, y):.2f} m')
+              f'{math.hypot(x, y):.2f} m, heading error {heading:.2f} rad')
         self.assertGreaterEqual(covered, COVERAGE)
 
 

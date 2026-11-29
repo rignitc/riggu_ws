@@ -17,7 +17,7 @@ Companion to [REQUIREMENTS.md](REQUIREMENTS.md). Each phase is one feature branc
 ## Cross-cutting conventions
 
 - **Frames (REP-105):** `map → odom → base_footprint → base_link → {left_wheel, right_wheel, caster*, laser, imu_link}`. `odom → base_footprint` belongs to the EKF; `map → odom` to slam_toolbox or AMCL.
-- **Topics:** no namespace (single robot). `/scan`, `/imu`, `/joint_states`, `/odom` (raw wheel, armed only), `/wheel/twist` (EKF wheel input), `/odometry/filtered` (EKF), `/cmd_vel_joy`, `/cmd_vel_key` (keyboard, sim; Phase 10), `/cmd_vel_nav_raw` (Nav2 controller/behaviours, before the velocity smoother), `/cmd_vel_nav`, `/cmd_vel_mux`, `/cmd_vel_safe` → controller.
+- **Topics:** no namespace (single robot). `/scan`, `/imu`, `/joint_states`, `/odom` (raw wheel, armed only), `/wheel/twist` (EKF wheel input), `/odometry/filtered` (EKF), `/cmd_vel_joy`, `/cmd_vel_key` (keyboard, sim; Phase 10), `/cmd_vel_nav_raw` (Nav2 controller/behaviours, before the velocity smoother), `/cmd_vel_nav`, `/cmd_vel_mux`, `/cmd_vel_safe` → controller. Exploration (Phase 11): `/explorer/state`, `/explorer/frontiers`.
 - **One config for sim and real:** shared `controllers.yaml`, EKF, and Nav2 params; only the ros2_control hardware block and `use_sim_time` differ. Launch arg `mode:=real|sim|mock`.
 - **Zenoh profiles:** rmw_zenoh's default configs plus `ZENOH_CONFIG_OVERRIDE`, set by `scripts/env.sh` (no json5 files; see `config/README.md`):
   - `robot` (Pi): router listens on `tcp/[::]:7447`; local sessions connect to it.
@@ -25,7 +25,7 @@ Companion to [REQUIREMENTS.md](REQUIREMENTS.md). Each phase is one feature branc
   - `sim` (container): local router only, isolated from the robot.
   - Selected by `source scripts/env.sh <profile>`, which sets `RMW_IMPLEMENTATION=rmw_zenoh_cpp` and the `ZENOH_*_CONFIG_URI` variables.
 - **DriveLink:** reuse the installed `drivelink.ros2_control.xacro` macro rather than copying the plugin block, so plugin names stay owned by DriveLink. Agent config `/etc/drivelink/agent.json`, device alias `base`, USB endpoint `serial:///dev/drivelink/<serial>` (from `drivelink-agent --list-ports`). ROS user in the `drivelink` group for the token.
-- **Languages:** config-only packages use `ament_cmake`; the few small custom nodes (stop latch, waypoint runner) are Python.
+- **Languages:** config-only packages use `ament_cmake`; the few small custom nodes (stop latch, waypoint runner) are Python. Exception: the Phase 11 frontier explorer (`riggu_exploration`) is C++ (user's choice).
 
 ---
 
@@ -273,6 +273,54 @@ Done when:
 - On the robot: `robot deploy`, `status`, `logs`, `rviz`, `map fetch` work, and `robot nav --map room1` starts Nav2 disarmed after its prompt. No motion.
 - `docs/GETTING_STARTED.md` can be followed end to end from a fresh clone.
 
+## Phase 11 — Autonomous exploration
+
+Goal: riggu maps an unknown space by itself. The explorer picks frontiers and drives Nav2 to them while slam_toolbox maps. It then returns to its start pose and saves the map. Requirements: [REQUIREMENTS.md, "Autonomous exploration"](REQUIREMENTS.md#autonomous-exploration-agreed-2026-11-29-phase-11).
+
+Tasks
+- **Package `riggu_exploration`** (`ament_cmake`, C++17; user's choice, an exception to the Python rule in `src/CLAUDE.md`):
+  - `frontier_core`: a ROS-free library, so gtest covers it on synthetic grids.
+    - **Frontiers:** free cells of `/map` (slam_toolbox, 5 cm) that border unknown, clustered 8-connected. Clusters under `min_frontier_size` (default 0.3 m) are dropped.
+    - **Wavefront:** one Dijkstra from the robot's cell over `/global_costmap/costmap`, through known cells under the inscribed cost. It gives every frontier's reachability and travel distance. The goal is the frontier's reachable cell nearest the robot, facing the cluster's centroid.
+    - **Score:** travel distance − `size_weight` · cluster size; lowest wins.
+    - **Blacklist:** a failed or aborted goal blacklists the cells within `blacklist_radius` of it for the rest of the run.
+    - **Bounds:** optional `max_radius` (m from the start pose, 0 = unbounded) and an optional polygon `bounds_file` (YAML `[[x, y], …]`, map frame). Frontier cells outside them are ignored.
+  - `explorer` node (rclcpp, single-threaded):
+    - **State machine:** `idle → exploring → returning → saving → done`. It publishes `~/state` (`std_msgs/String`, transient local).
+    - **Goals:** `NavigateToPose` to `bt_navigator`. It re-scores every `replan_period` (default 2 s). It switches goals only if the current frontier is gone (mapped, out of bounds) or a new one beats it by `switch_margin`. A goal with no progress for `progress_timeout` is cancelled and blacklisted.
+    - **Start/stop:** `~/start` and `~/stop` (`std_srvs/Trigger`). The pad toggles too: it holds `toggle_buttons` (`[4, 3]`, LB + Y) for `toggle_hold` (1.0 s), read from an `explorer` section in `riggu_teleop/config/joy_generic.yaml`, which keeps every button index in one file.
+    - **Arming:** start is refused unless `diff_drive_controller` is active (`/controller_manager/list_controllers`, polled at 2 Hz). Disarm, or `/estop` true, stops exploration and cancels the goal. A manual stop neither returns nor saves; `save_map.sh` still works.
+    - **Finish:** no reachable frontier left, or `time_limit` (default 20 min) since start. It returns to the start pose and then saves, also if the return fails. The map goes through `nav2_map_server` `map_saver` (`/map_saver/save_map`, same thresholds as `save_map.sh`). The pose graph goes through `/slam_toolbox/serialize_map`. Both go to `${RIGGU_MAP_DIR:-~/riggu_maps}/<map_name>`, where `map_name` defaults to `explore_<YYYYmmdd_HHMMSS>`. An existing name is never overwritten.
+    - **RViz:** `~/frontiers` (`MarkerArray`: frontiers coloured by score, blacklisted cells grey, the chosen goal, the bounds).
+  - `launch/explore.launch.py`: `navigation.launch.py slam:=true`, a `map_saver` server under its own lifecycle manager (no bonds, as in Phase 8), and the explorer. Args: `use_sim_time`, `params_file`, `bounds_file`, `max_radius`, `map_name`, `rviz`.
+  - `config/explorer.yaml`: every parameter above. `rviz/exploration.rviz`: `mapping.rviz` plus the global costmap, the plan, the footprint and the frontier markers.
+  - `package.xml` deps: rclcpp, rclcpp_action, nav2_msgs, nav_msgs, geometry_msgs, sensor_msgs, std_msgs, std_srvs, visualization_msgs, controller_manager_msgs, tf2_ros, yaml-cpp, `nav2_map_server`, `riggu_navigation`, `riggu_teleop`. Tests: `ament_cmake_gtest`, `ament_lint_auto` (including cpplint and uncrustify).
+- **Pad:** `riggu_teleop/config/joy_generic.yaml` gets the `explorer` section. The `riggu_teleop` README pad table gets LB + Y.
+- **`riggu` CLI:**
+  - Sim: `riggu explore [--max-radius R] [--bounds FILE] [--name N]` runs `explore.launch.py`; sim must be running. `riggu explore start|stop` calls the services. `riggu rviz explore`.
+  - Robot: `riggu robot explore [...]` starts `explore.launch.py` on the Pi in the detached tmux session. It asks y/N first and is stopped by `robot stop`. `riggu robot rviz explore`. Exploration itself starts only from the pad (no `robot explore start`): the Phase 10 rule "robot commands never send goals" holds.
+  - The CLI pytest covers the new parsing.
+- **Tests (CI):**
+  - gtest `frontier_core`: frontier detection and clustering, minimum size, the wavefront (a wall splits reachable from unreachable), scoring, blacklist, radius and polygon bounds, the empty map, and the robot inside an inflated cell.
+  - pytest: `explorer.yaml` and launch wiring (bonds off, `slam:=true`, map_saver present), and the `joy_generic.yaml` `explorer` buttons don't collide with arm, disarm or estop.
+  - launch_test `test_explore_mock.py` (`mode:=mock imu:=false`, `/scan` raycast on `maps/house` from odometry, as in `test_navigation_mock`; `ROS_DOMAIN_ID` 91): start through the service. Done is reached; the saved map covers ≥ 90 % of the reference free cells; the robot ends within 0.3 m of the start. Pad toggle and disarm stop are checked on synthetic `/joy` and controller states.
+- **Docs:** `riggu_exploration/README.md` and `CLAUDE.md`. Add the package to `src/CLAUDE.md` (with the C++ note) and to the root README layout. Add an exploration section to `docs/GETTING_STARTED.md` (sim, then robot), the explorer parameters to `docs/TUNING.md`, and "no frontiers / stuck / not starting" to `docs/TROUBLESHOOTING.md`. Update `CLAUDE.md` for the new commands.
+
+Done when:
+- **CI:** green, including the gtest and the mock exploration test.
+- **Sim (Gazebo house, headless, against ground truth):**
+  - `riggu explore` from the spawn, then `riggu explore start`: it reaches `done` within the time limit.
+  - The saved map covers ≥ 95 % of the free cells of `maps/house`, and every occupied cell is within 10 cm of the world (as in Phase 7).
+  - The robot ends within 0.3 m of the start, and the saved map loads in `localization.launch.py`.
+  - With `max_radius` set, no goal falls outside it.
+- **Robot, wheels off the ground** (asked first):
+  - `riggu robot explore` starts disarmed, and LB + Y is ignored while disarmed.
+  - Arm, then LB + Y: the wheels turn toward a frontier. LB + Y again stops it. Back, or B, stops it and cancels the goal.
+- **Robot, `room1` floor** (from an empty map, supervised with the pad):
+  - It explores to `done`, returns to the start mark within 0.3 m, and saves the map and pose graph in `~/riggu_maps`.
+  - The pad override works mid-run.
+  - The Pi stays under about 70 % CPU while exploring (`top`).
+
 ---
 
 ## Risks and open checks
@@ -293,4 +341,6 @@ Done when:
 | Control loop stalls: Nav2/SLAM starting or stopping stalled the 50 Hz controller manager loop (DriveLink read up to 150 ms) and DriveLink's stale timeout dropped the hardware (fail-safe disarm; twice on 2026-11-29) | Phase 8: `riggu-base.service` `LimitRTPRIO=99`, so the loop runs SCHED_FIFO 50: 0 overruns over 4 Nav2 start/stop cycles. Possibly also the Phase 5 boot-time link loss |
 | Obstacles below the C1 scan plane (~14 cm): riggu hit low objects in `room1` (Phase 8) | Accepted for now (user's choice); a low-mounted sensor (ToF, depth, bumper) later |
 | MPPI cruises at ~0.23 m/s in `room1`, under the 0.5 m/s limit, so the full-speed obstacle stop is untested on the robot | Tune MPPI (critic weights, horizon) if speed matters; re-test the stop zone `latency` then |
+| Exploration drives into unknown space, and the C1 misses low, glass and matte-black obstacles (Phase 11) | Supervised runs only, with the pad in hand (twist_mux override, B estop, Back disarm); `max_radius` / `bounds_file` keep it away from stairs and open doors; wheels-up first |
+| SLAM loop closures shift the map under the explorer: frontiers jump and goals land in walls (Phase 11) | Re-score every `replan_period` on the latest map and costmap; drop goals whose frontier vanished; blacklist only failed goals, by radius |
 | Pi has no HTTPS route to GitHub / packages.ros.org on the hotspot (2026-11-29), so `deploy.sh` can't pull | Push the branch to the Pi over SSH (`git push riggu.local:riggu_ws <branch>`), then build there |

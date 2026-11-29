@@ -30,6 +30,7 @@ New contributor: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Progress: [
 | `src/riggu_gazebo` | Worlds, sim launch, bridges |
 | `src/riggu_navigation` | SLAM, AMCL, Nav2, maps, waypoints |
 | `src/riggu_teleop` | Joystick, twist_mux, stop latch |
+| `src/riggu_exploration` | Frontier explorer: maps by itself, returns, saves |
 | `docker/` | Jazzy + Gazebo dev/sim image, compose |
 | `riggu`, `scripts/riggu_cli/` | `riggu` CLI: one command per common task; runs ROS commands in the Jazzy container from the dev host |
 | `scripts/` | Setup (robot/dev), env, deploy, docker run |
@@ -48,6 +49,7 @@ New contributor: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Progress: [
 ./riggu sim                   # Gazebo + RViz; --headless for no GUI
 ./riggu teleop                # 2nd terminal: keyboard -> /cmd_vel_key (sim only)
 ./riggu nav --map house       # Nav2; RViz: 2D Pose Estimate at the spawn (map origin), then Goal Pose
+./riggu explore               # instead of nav: autonomous mapping; then riggu explore start (map -> maps/)
 ./riggu test [--sim]          # colcon test + results; --sim adds the headless Gazebo smoke test
 ./riggu ci                    # the CI workflow locally
 ```
@@ -76,7 +78,7 @@ On the laptop, map `riggu.local` to the Pi's tailnet name in `~/.ssh/config` (se
 
 ### Daily robot use
 
-Power on: `riggu-base` starts the drive (**disarmed**), lidar, EKF and pad. Pad: hold LB + Start for 1 s to arm, Back to disarm, B for the stop latch; drive with LB (or RB, turbo) held.
+Power on: `riggu-base` starts the drive (**disarmed**), lidar, EKF and pad. Pad: hold LB + Start for 1 s to arm, Back to disarm, B for the stop latch; drive with LB (or RB, turbo) held; LB + Y for 1 s starts or stops exploration.
 
 ```bash
 # laptop (riggu robot ... runs over SSH; never arms)
@@ -85,8 +87,9 @@ Power on: `riggu-base` starts the drive (**disarmed**), lidar, EKF and pad. Pad:
 ./riggu robot slam                          # asks, then slam_toolbox on the Pi (tmux riggu-launch); map with the pad
 ./riggu robot map save room1                # -> Pi ~/riggu_maps/room1.*; map fetch room1 -> maps/
 ./riggu robot nav --map room1               # asks, then Nav2 on the Pi
+./riggu robot explore [--max-radius 4]      # asks, then exploration on the Pi; arm, then LB + Y (1 s) starts/stops it
 ./riggu robot rviz                          # RViz over zenoh (remote profile; --offline via the hotspot)
-./riggu robot stop                          # end the slam/nav launch
+./riggu robot stop                          # end the slam/nav/explore launch
 ros2 run riggu_navigation waypoints ~/riggu_maps/<tour>.yaml [--loop]   # on the Pi (source scripts/env.sh robot)
 ```
 

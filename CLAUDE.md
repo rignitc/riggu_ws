@@ -36,7 +36,7 @@ ROS 2 **Jazzy** workspace for *riggu*, a differential-drive robot.
 - **Docs:** READMEs are terse and written for experts; `docs/GETTING_STARTED.md` is the beginner guide (keep its commands working). Update the module `README.md` and `CLAUDE.md` when behaviour changes.
 
 ## Commands
-`./riggu` (from the host or the container) wraps the common tasks: `build`, `test [--sim]`, `lint`, `ci`, `sim`, `teleop`, `nav`, `robot …`, `new`, `pr`. See `scripts/README.md` and `docs/GETTING_STARTED.md`. VS Code tasks in `.vscode/` call it. Raw commands, inside the container:
+`./riggu` (from the host or the container) wraps the common tasks: `build`, `test [--sim]`, `lint`, `ci`, `sim`, `teleop`, `nav`, `explore`, `robot …`, `new`, `pr`. See `scripts/README.md` and `docs/GETTING_STARTED.md`. VS Code tasks in `.vscode/` call it. Raw commands, inside the container:
 ```bash
 colcon build --symlink-install
 colcon test && colcon test-result --verbose

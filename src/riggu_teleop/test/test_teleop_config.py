@@ -60,3 +60,17 @@ def test_arm_combo_includes_deadman():
     assert arm['arm_hold'] >= 0.5
     stop = params('joy_generic.yaml', 'stop_latch')['button']
     assert stop not in arm['arm_buttons'] + [arm['disarm_button'], deadman]
+
+
+def test_explorer_toggle_combo():
+    """LB + Y style: includes the deadman, held, distinct from arm, disarm and stop."""
+    deadman = params('joy_generic.yaml', 'teleop_twist_joy_node')['enable_button']
+    arm = params('joy_generic.yaml', 'arm_switch')
+    stop = params('joy_generic.yaml', 'stop_latch')['button']
+    toggle = params('joy_generic.yaml', 'explorer')
+    buttons = toggle['toggle_buttons']
+    assert deadman in buttons and len(buttons) >= 2
+    assert set(buttons) != set(arm['arm_buttons'])
+    assert not set(buttons) - {deadman} & set(arm['arm_buttons'])
+    assert arm['disarm_button'] not in buttons and stop not in buttons
+    assert toggle['toggle_hold'] >= 0.5

@@ -336,6 +336,60 @@
       }
     },
     {
+      "label": "riggu: explore",
+      "detail": "Exploration: Nav2 + SLAM + explorer (sim running)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "explore"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: explore start",
+      "detail": "Start the running explorer (sim)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "explore",
+        "start"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "riggu: explore stop",
+      "detail": "Stop the running explorer (sim)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "explore",
+        "stop"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
       "label": "riggu: rviz",
       "detail": "RViz with a sim config, or the model viewer",
       "type": "process",
@@ -548,6 +602,24 @@
       }
     },
     {
+      "label": "riggu robot: explore",
+      "detail": "Start exploration on the Pi (asks; the pad starts it)",
+      "type": "process",
+      "command": "${workspaceFolder}/riggu",
+      "args": [
+        "robot",
+        "explore"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
       "label": "riggu robot: stop",
       "detail": "Stop the robot slam/nav launch",
       "type": "process",
@@ -717,6 +789,7 @@
         "sim",
         "nav",
         "slam",
+        "explore",
         "model"
       ],
       "default": "sim"

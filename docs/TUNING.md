@@ -49,6 +49,23 @@ Check in RViz (`navigation.rviz` shows `/collision_monitor_{stop,slowdown}`) and
 | BT `default_server_timeout` | 200 ms | ≥ 200 ms: 20 ms aborted goals on the Pi over zenoh |
 | Lifecycle bonds | off | Bonds cost the Pi ~30 % CPU idle; don't re-enable without profiling |
 
+## Exploration
+
+`riggu_exploration/config/explorer.yaml`; pad combo in `riggu_teleop/config/joy_generic.yaml` (`explorer`).
+
+| Knob | Current | Notes |
+|---|---|---|
+| `min_frontier_size` | 0.3 m | Raise it if the robot chases slivers (scan gaps, chair legs); lower it to finish corners |
+| `size_weight` | 0.5 | Score = travel distance − weight · frontier size: higher prefers big open frontiers over near ones |
+| `max_cost` | 0 = auto (~99: cost at the footprint's circumscribed radius) | Cells at or above it block the wavefront and can't be goals. Lower keeps goals further from walls; 253 (Nav2's inscribed) lets goals hug walls where the footprint doesn't fit |
+| `goal_search_radius` | 0.3 m | Goal = the reachable cell this close to the frontier nearest the robot; keep below the inflation radius |
+| `switch_margin` | 1.0 m | Hysteresis: lower switches goals more eagerly (more preemptions) |
+| `blacklist_radius` | 0.5 m | Around failed (and reached) goals; too large hides frontiers in small rooms |
+| `progress_timeout` | 30 s | Gives up on a goal it doesn't close in on (Nav2's own progress checker also aborts) |
+| `time_limit` | 1200 s | Then it returns and saves; `riggu … explore --time-limit` |
+| `return_attempts` | 3 | Nav2 goals to the start pose before it saves where it is |
+| `max_radius`, `bounds_file` | unbounded | Keep the real robot away from stairs and open doors |
+
 ## AMCL and SLAM
 
 | Knob | Current | Notes |

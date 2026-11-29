@@ -35,6 +35,16 @@ Differential-drive autonomous robot: ROS 2 Jazzy, rmw_zenoh, Raspberry Pi 5, Dri
 - Extras: **collision monitor** (lidar stop/slow zones before the motors), **waypoint following**.
 - All SLAM/Nav2 nodes run **on the Pi**; laptop runs only RViz/monitoring.
 
+## Autonomous exploration (agreed 2026-11-29, Phase 11)
+
+- **Explorer:** custom **C++** frontier explorer (user's choice, an exception to "custom code in Python") in a new package `riggu_exploration`, on the **Pi**. It drives Nav2 `NavigateToPose` while slam_toolbox maps (`navigation.launch.py slam:=true`). No Jazzy apt package exists for exploration.
+- **Frontier choice:** one wavefront (Dijkstra) from the robot over the global costmap gives each frontier's reachability and travel cost. Score = travel distance − w · frontier size; frontiers under a minimum size are ignored; failed goals are blacklisted.
+- **Start/stop:** the pad. Deadman + Y (LB + Y) held 1 s toggles exploration; it is ignored while disarmed. Disarm (Back) or the estop (B) stops it and cancels the goal. Arming stays on the pad; nothing in software arms. `~/start` and `~/stop` services for sim; `riggu robot …` never starts exploration.
+- **Bounds:** optional `max_radius` from the start pose (0 = unbounded) and an optional polygon file in the map frame; frontiers outside are ignored.
+- **Finish:** no reachable frontier left, or a time limit. Then return to the start pose and auto-save the map (pgm/yaml + pose graph) to `~/riggu_maps/<name>` (default `explore_<date>_<time>`).
+- **Speed:** Nav2 as configured; the collision monitor stays in the chain; the pad overrides through twist_mux as for Nav2.
+- **Out of scope:** continuing exploration on a saved map (pose graph); a follow-up.
+
 ## Manual override
 
 - Generic USB or Bluetooth gamepad on the **Pi**; `joy` + `teleop_twist_joy`.
@@ -67,6 +77,7 @@ Differential-drive autonomous robot: ROS 2 Jazzy, rmw_zenoh, Raspberry Pi 5, Dri
 | `riggu_gazebo` | Worlds, Gazebo launch, bridges |
 | `riggu_navigation` | slam_toolbox, AMCL, Nav2 (MPPI, collision monitor, waypoints), maps |
 | `riggu_teleop` | joy, teleop_twist_joy mapping, twist_mux config |
+| `riggu_exploration` | C++ frontier explorer, exploration launch, bounds (Phase 11) |
 | `docker/`, `scripts/` | Image, compose, run and setup scripts, udev rules, zenoh configs |
 
 ## Needed from you before the URDF step

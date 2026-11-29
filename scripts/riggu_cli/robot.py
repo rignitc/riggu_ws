@@ -10,7 +10,7 @@ import os
 import shlex
 import shutil
 
-from riggu_cli import context, util
+from riggu_cli import context, sim, util
 
 HOST, ROS = 'host', 'ros'
 SESSION = 'riggu-launch'
@@ -19,6 +19,7 @@ LAUNCH_WHAT = '/tmp/riggu-launch.what'
 OFFLINE_ENDPOINT = 'tcp/127.0.0.1:17447'
 RVIZ = {'nav': ('riggu_navigation', 'navigation.rviz'),
         'slam': ('riggu_navigation', 'mapping.rviz'),
+        'explore': ('riggu_exploration', 'exploration.rviz'),
         'robot': ('riggu_gazebo', 'sim.rviz')}
 
 
@@ -31,7 +32,7 @@ def remote_ws():
 def register(reg, subcommands):
     """Add `robot` and its actions."""
     p = reg.add('robot', None, HOST,
-                'deploy, ssh, status, logs, restart, rviz, slam, nav, stop, map')
+                'deploy, ssh, status, logs, restart, rviz, slam, nav, explore, stop, map')
     sub = subcommands(p, 'action')
 
     def act(name, func, summary, where=HOST):
@@ -62,8 +63,16 @@ def register(reg, subcommands):
     q = act('nav', nav, 'start Nav2 on a saved Pi map (asks first; goals from RViz)')
     q.add_argument('--map', required=True, help='name in ~/riggu_maps on the Pi, or a path')
     q.add_argument('--yes', '-y', action='store_true')
-    act('stop', stop, 'stop the slam/nav launch started by riggu robot slam/nav')
-    act('attach', attach, 'attach to the slam/nav launch terminal (detach: Ctrl-b d)')
+    q = act('explore', explore, 'start exploration (Nav2 + SLAM + explorer) on the Pi (asks '
+            'first; arm, then LB + Y held 1 s starts and stops it)')
+    q.add_argument('--max-radius', type=float, help='m from the start pose (0 = unbounded)')
+    q.add_argument('--bounds', help='YAML polygon file on the Pi (map frame)')
+    q.add_argument('--name', help='saved map name in ~/riggu_maps '
+                   '(default explore_<date>_<time>)')
+    q.add_argument('--time-limit', type=float, help='s (default explorer.yaml, 1200)')
+    q.add_argument('--yes', '-y', action='store_true')
+    act('stop', stop, 'stop the slam/nav/explore launch started by riggu robot')
+    act('attach', attach, 'attach to the launch terminal (detach: Ctrl-b d)')
     q = act('map', None, 'list, save (on the Pi) or fetch (to maps/) Pi maps')
     msub = subcommands(q, 'action')
     m = msub.add_parser('list', help='maps in ~/riggu_maps on the Pi')
@@ -134,7 +143,7 @@ done
 if tmux has-session -t {SESSION} 2>/dev/null; then
   echo "launch          running: $(cat {LAUNCH_WHAT} 2>/dev/null)"
 else
-  echo "launch          none (riggu robot slam / nav)"
+  echo "launch          none (riggu robot slam / nav / explore)"
 fi
 if command -v vcgencmd >/dev/null; then
   t=$(vcgencmd get_throttled | cut -d= -f2)
@@ -222,6 +231,16 @@ def nav(args, ctx):
         return 1
     return _start(ctx, f'ros2 launch riggu_navigation navigation.launch.py map:={path}',
                   f'Nav2 on {name}', args.yes)
+
+
+def explore(args, ctx):
+    """explore.launch.py on the Pi. Exploration itself starts from the pad only."""
+    launch_args = sim.explore_launch_args(args)
+    line = ' '.join(['ros2 launch riggu_exploration explore.launch.py',
+                     *(f'{k}:={shlex.quote(str(v))}' for k, v in launch_args.items())])
+    util.note('when it is up: arm (LB + Start), then hold LB + Y for 1 s to start exploring; '
+              'LB + Y again, Back (disarm) or B (estop) stops it')
+    return _start(ctx, line, 'exploration', args.yes)
 
 
 STOP = f"""

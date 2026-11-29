@@ -45,3 +45,8 @@ arm_switch:
     arm_hold: 1.0              # ... for this long (s) to arm
     disarm_button: 6           # Back/Select: disarm at once
     controller: diff_drive_controller
+
+explorer:                      # riggu_exploration (explore.launch.py loads this file too)
+  ros__parameters:
+    toggle_buttons: [4, 3]     # hold LB + Y ...
+    toggle_hold: 1.0           # ... for this long (s): start/stop exploration (armed only)

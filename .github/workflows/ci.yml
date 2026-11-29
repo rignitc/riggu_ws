@@ -60,6 +60,17 @@ jobs:
             colcon test --event-handlers console_direct+
             colcon test-result --verbose'
 
+      # Headless Gazebo (software rendering): spawn, drive through the cmd_vel chain,
+      # odometry and ground truth move. Own step, so a sim failure never hides the unit tests.
+      - name: Gazebo smoke test
+        timeout-minutes: 15
+        run: |
+          scripts/docker_run.sh --display none --gpu software bash -lc '
+            set -e
+            RIGGU_SIM_TEST=1 colcon test --packages-select riggu_gazebo \
+              --event-handlers console_direct+ --ctest-args -R test_sim_smoke
+            colcon test-result --verbose --test-result-base build/riggu_gazebo'
+
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v4

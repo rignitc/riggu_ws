@@ -204,7 +204,7 @@ Tasks
   - **ROS environment:** commands that need ROS run as `bash -c 'source scripts/env.sh <profile> && …'`. The profile comes from the context: `sim` in the container, `remote` for `robot …` commands from the laptop, `robot` on the Pi.
   - Every command has `--help`. `riggu` with no arguments lists the commands by group.
 - **Setup and first run**
-  - `setup`: on the host, `setup_host_tools.sh` (asks for sudo), build the image, then `deps`.
+  - `setup`: on the host, `setup_host_tools.sh` (asks for sudo), build the image, then `deps`, `build` and `doctor`.
   - `deps`: `vcs import` into `src/external/`, then rosdep (same keys as CI).
   - `doctor`: checks and prints a fix for each failure:
     - a non-Jazzy ROS sourced;

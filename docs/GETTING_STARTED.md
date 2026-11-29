@@ -37,10 +37,11 @@ cd riggu_ws
 ./riggu setup
 ```
 
-`setup` does three things:
+`setup` does four things:
 1. It installs Docker Engine, the NVIDIA container toolkit (if you have an NVIDIA GPU) and `gh`. This step asks for your password once.
 2. It builds the development image. The first time takes a while.
 3. It downloads the extra source packages (`riggu.repos`) and installs the system dependencies (`rosdep`).
+4. It builds the workspace (see section 3).
 
 If `setup` tells you to log out and back in (Docker group membership), do that, then run `./riggu setup` again.
 

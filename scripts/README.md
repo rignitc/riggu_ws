@@ -35,7 +35,7 @@ Host-side commands (`doctor`, `clean`, `hooks`, `new`, `pr`, `robot` except `rob
 
 | Group | Commands |
 |---|---|
-| Setup | `setup` (host: `setup_host_tools.sh` if Docker/gh missing, image, `deps`; native: `setup_local.sh --profile dev`), `deps` (vcs import + rosdep), `doctor [--no-robot]`, `shell` |
+| Setup | `setup` (host: `setup_host_tools.sh` if Docker/gh missing, image; native: `setup_local.sh --profile dev`; then `deps`, `build`, `doctor`), `deps` (vcs import + rosdep), `doctor [--no-robot]`, `shell` |
 | Build and test | `build [PKG…]` (`--packages-up-to`; Jazzy only, like `deploy.sh`), `clean [PKG…]`, `test [PKG…] [--sim] [--no-build]`, `lint [--staged\|--all] [--fix]` (ruff, shellcheck, xmllint, yamllint; without `--staged` also `colcon test -L linter` of touched packages), `ci [--no-deps] [--no-sim]` (`ci.yml` steps, fresh headless container), `hooks install\|uninstall` |
 | Simulation | `sim [--headless] [--no-rviz] [--world W]`, `slam`, `nav --map NAME\|PATH [--slam]`, `teleop [--speed] [--turn]` (→ `/cmd_vel_key`, sim only), `rviz [sim\|nav\|slam\|model]`, `map save NAME [--force]` (→ `maps/`) |
 | Robot | `robot deploy\|ssh\|status\|logs [-f] [--launch]\|restart\|rviz [--offline]\|slam\|nav --map M\|stop\|attach`, `robot map list\|save\|fetch`. `slam`/`nav` ask y/N and run in the Pi's tmux session `riggu-launch` (log `/tmp/riggu-launch.log`). Nothing arms |

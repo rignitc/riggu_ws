@@ -18,7 +18,7 @@ ROSDEP = ('rosdep install --from-paths src --ignore-src --rosdistro jazzy -y '
 def register(reg, subcommands):
     """Add the setup commands."""
     p = reg.add('setup', setup, HOST,
-                'first-time setup: Docker + image (dev host), or Jazzy (native), then deps')
+                'first-time setup: Docker + image (dev host) or Jazzy (native), deps, build')
     p.add_argument('--no-gpu', action='store_true', help='setup_host_tools.sh --no-gpu')
     p.add_argument('--no-gh', action='store_true', help='setup_host_tools.sh --no-gh')
     reg.add('deps', deps, ROS, 'import riggu.repos into src/external/ and run rosdep')
@@ -53,6 +53,7 @@ def setup(args, ctx):
         util.step('Jazzy, Gazebo, Nav2 (scripts/setup_local.sh --profile dev)')
         util.run([str(context.ROOT / 'scripts' / 'setup_local.sh'), '--profile', 'dev'])
         util.run([riggu, 'deps'])
+        util.run([riggu, 'build'])
         return util.run([riggu, 'doctor', '--no-robot'], check=False)
     if not docker_ok() or not shutil.which('gh'):
         util.step('Docker Engine, NVIDIA toolkit, gh (scripts/setup_host_tools.sh, sudo)')
@@ -64,7 +65,8 @@ def setup(args, ctx):
     util.step('dev image (scripts/docker_run.sh --build; first build takes a while)')
     util.run([str(context.ROOT / 'scripts' / 'docker_run.sh'), '--build', 'true'])
     util.run([riggu, 'deps'])
-    util.step('next: riggu build, then riggu sim')
+    util.run([riggu, 'build'])
+    util.step('setup done. Next: riggu sim (and riggu teleop in a second terminal)')
     return util.run([riggu, 'doctor', '--no-robot'], check=False)
 
 

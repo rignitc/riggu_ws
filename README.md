@@ -42,7 +42,7 @@ New contributor: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Progress: [
 ### Docker sim (any Ubuntu host, WSL2 included)
 
 ```bash
-./riggu setup                 # once: Docker Engine, NVIDIA toolkit, gh, dev image, riggu.repos, rosdep
+./riggu setup                 # once: Docker Engine, NVIDIA toolkit, gh, dev image, riggu.repos, rosdep, build
 ./riggu doctor                # environment check, with a fix per failure
 ./riggu build                 # colcon build in the Jazzy container
 ./riggu sim                   # Gazebo + RViz; --headless for no GUI

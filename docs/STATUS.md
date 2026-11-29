@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-11-29. Next phase: **11** (in progress); `v1.0` tag on the Phase 9 merge still to do. Run a phase with `/implement-phase <n>`.
+Updated 2026-11-29. Next phase: **11** (in review; robot checks open); `v1.0` tag on the Phase 9 merge still to do. Run a phase with `/implement-phase <n>`.
 
 | # | Phase | State | Branch / PR |
 |---|---|---|---|
@@ -15,11 +15,12 @@ Updated 2026-11-29. Next phase: **11** (in progress); `v1.0` tag on the Phase 9 
 | 8 | Navigation | done | `phase/8-navigation` · [PR #10](https://github.com/taruntom1/riggu_ws/pull/10) |
 | 9 | Hardening and docs | done | `phase/9-hardening` · [PR #11](https://github.com/taruntom1/riggu_ws/pull/11) |
 | 10 | Developer experience | done | `phase/10-dev-experience` · [PR #12](https://github.com/taruntom1/riggu_ws/pull/12) |
-| 11 | Autonomous exploration | in progress | `phase/11-exploration` |
+| 11 | Autonomous exploration | review | `phase/11-exploration` · PR (pending) |
 
 States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blocked`
 
 ## Needs from user
+- **Phase 11, robot (the Pi was unreachable over Tailscale on 2026-11-29):** `riggu robot deploy`, then `riggu robot explore --max-radius 4`. Wheels off the ground: LB + Y ignored while disarmed; arm (LB + Start), LB + Y → wheels turn; LB + Y again, Back and B each stop it. Then `room1` from an empty map, pad in hand: done, back on the start mark (≤ 0.3 m), map + pose graph in `~/riggu_maps`, the pad override mid-run, Pi CPU with `top` (< 70 %).
 - **Phase 9:** merged (PR #11, `e93ca40`); tagging `v1.0` on it and opening the GitHub release still needs your go-ahead.
 - **Phase 8, robot (optional; skipped for v1.0, user's choice):** on `room1`, armed: `ros2 run riggu_navigation waypoints ~/riggu_maps/room1_tour.yaml` (on the Pi, not committed), the pad override mid-goal, and a box pushed into the path (`collision_monitor_state` STOP). Re-measure CPU while driving (`top`; ~40 % expected).
 - **Pi power:** `vcgencmd get_throttled` = `0x50000` (under-voltage since boot), still on 2026-11-29 16:15, and the C1 dropped off USB (error −71) when riggu was lifted onto a stand; check the supply and the C1 cable.
@@ -109,4 +110,4 @@ States: `todo` · `in progress` · `review` (PR open) · `done` (merged) · `blo
 - **Phase 10, host fix:** a stale Docker Desktop `docker-buildx` symlink in `/usr/local/lib/docker/cli-plugins` broke image builds (I/O error); fixed with `~/.docker/cli-plugins/docker-buildx` → docker-ce's plugin, and `riggu doctor` checks for it.
 - **Phase 11, requirements (user's choices, 2026-11-29):** custom C++ frontier explorer in `riggu_exploration` on the Pi (wavefront cost − size, blacklist), on Nav2 with `slam:=true`. LB + Y held 1 s toggles it when armed; disarm/estop stop it. Optional `max_radius` and polygon bounds. Ends on no frontiers or a time limit, returns to start, auto-saves map + pose graph. Nav2 speeds unchanged; resuming a saved map is out of scope. Robot check: wheels-up, then `room1`.
 - **Phase 11, built:** `max_cost` is computed by the launch (inflation cost at the footprint's circumscribed radius, ~99): Nav2's inscribed radius is 7.5 cm (axle at the front), and goals near walls failed. Goals keep the approach heading (facing the frontier forced turns by walls: 5 stuck goals → 0). Stuck goals are replaced by preemption; a cancel racing it aborted the new goal too. Reached goals are blacklisted too. Goal cells are always below `max_cost`, and the wavefront's escape from an inflated start cell is capped at 0.5 m: uncapped, it ran along a whole inflated band and the mock robot got wedged by a sofa, inside the collision monitor's stop zone (2 of 6 runs). The return is retried (`return_attempts`, 3). `navigation.launch.py` is included scoped (its `params_file` leaked into the explorer's).
-- **Phase 11, sim (Gazebo house, headless, scratch harness):** done on "no reachable frontier" in 239 s; 96.2 % of the reference free cells; occupied cells ≤ 7.8 cm from the world; home 1.3 cm (gz ground truth); map + pose graph saved. `max_radius:=3`: 13 goals, none outside. Mock CI test: bounded to the spawn room (polygon), numpy raycast with 400 beams: done in ~105 s, 97 % of the room, home 0.14 m. The whole house in mock took > 9 min (the MPPI loop drops to ~6 Hz there) and once got stuck in a dead end, so it is checked in Gazebo only.
+- **Phase 11, sim (Gazebo house, headless, scratch harness, 3 runs):** each ended on "no reachable frontier" (239–415 s); 96–98 % of the reference free cells; home 0.01–0.11 m (gz ground truth); map + pose graph saved; the map loads in `localization.launch.py` (map_server, AMCL active). Occupied cells vs the world: ≤ 7.8 cm in 2 runs; in the last run the whole SLAM frame was rotated 1.5° (start heading), 20 cm as-is at the far walls, ≤ 6.5 cm after a rigid fit. `max_radius:=3`: 13 goals, none outside. Mock CI test: bounded to the spawn room (polygon), numpy raycast with 400 beams, 7/7 runs pass after the fixes (84–140 s, ~97 %, home ≤ 0.19 m); the whole house in mock took > 9 min (MPPI loop ~6 Hz there), so it is checked in Gazebo only.

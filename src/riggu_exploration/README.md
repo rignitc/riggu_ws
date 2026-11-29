@@ -35,7 +35,7 @@ Autonomous exploration: a frontier explorer (C++) drives Nav2 while slam_toolbox
 - Motion goes only through Nav2: velocity smoother → twist_mux (the pad wins) → collision monitor.
 - `max_radius` (from the start pose) and `bounds_file` (YAML `[[x, y], ...]` or `polygon: [...]`, map frame) drop frontiers outside them; set them on the real robot (stairs, open doors). The C1 can't see below ~14 cm: supervise with the pad in hand.
 
-**Sim (Gazebo house, 2026-11-29):** whole house in ~4 min (239 s), 96 % of the reference map's free cells, walls within 8 cm, back within 2 cm of the start.
+**Sim (Gazebo house, 2026-11-29, 3 runs):** the whole house in 4–7 min, 96–98 % of the reference map's free cells, back within 0.11 m of the start. The map is self-consistent to ≤ 8 cm; once, the whole SLAM frame came out rotated 1.5° from the world (start heading).
 
 **Saving:** `<map_dir>/<map_name>.{yaml,pgm}` (map_saver, trinary, free 0.25 / occupied 0.65 = `save_map.sh`) and `.{posegraph,data}` (slam_toolbox). `map_dir` defaults to `$RIGGU_MAP_DIR` or `~/riggu_maps`, `map_name` to `explore_<YYYYmmdd_HHMMSS>`; an existing name gets `_2`, `_3`, ….
 

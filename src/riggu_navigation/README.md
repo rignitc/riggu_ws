@@ -29,6 +29,8 @@ Mapping, localisation, and Nav2 for riggu. Runs on the Pi next to `riggu_bringup
 - **Pi (2026-11-29):** idle CPU 18 % (AMCL + Nav2) / 22 % (SLAM + Nav2) of 4 cores, with riggu-base; MPPI holds 20 Hz. Room goals cruise at ~0.23 m/s (MPPI), under the 0.5 m/s limit.
 - **Low obstacles:** the C1 scans one plane ~14 cm up; anything lower (or matte black, glass) is invisible to the costmaps and the collision monitor.
 
+Tuning: [docs/TUNING.md](../../docs/TUNING.md#nav2). Troubleshooting: [docs/TROUBLESHOOTING.md](../../docs/TROUBLESHOOTING.md#navigation).
+
 ## Sim
 
 ```bash

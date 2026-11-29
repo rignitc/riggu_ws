@@ -37,7 +37,7 @@ Differential-drive autonomous robot: ROS 2 Jazzy, rmw_zenoh, Raspberry Pi 5, Dri
 
 ## Manual override
 
-- Generic Bluetooth gamepad paired to the **Pi**; `joy` + `teleop_twist_joy`.
+- Generic USB or Bluetooth gamepad on the **Pi**; `joy` + `teleop_twist_joy`.
 - Configurable button/axis mapping file plus a guide for finding indices with `ros2 topic echo /joy`.
 - `twist_mux`: joystick (deadman held) > Nav2; latching stop button; lock topic for e-stop.
 - Command chain: `twist_mux → collision_monitor → diff_drive_controller`.

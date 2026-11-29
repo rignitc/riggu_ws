@@ -39,6 +39,7 @@ ROS 2 **Jazzy** workspace for *riggu*, a differential-drive robot.
 ```bash
 colcon build --symlink-install
 colcon test && colcon test-result --verbose
+RIGGU_SIM_TEST=1 colcon test --packages-select riggu_gazebo   # headless Gazebo smoke test (CI runs it)
 ```
 
 ## Layout
@@ -47,4 +48,4 @@ colcon test && colcon test-result --verbose
 - `scripts/`: setup, deploy, and env scripts.
 - `config/`: udev rules and the Tailscale policy. Zenoh profiles live in `scripts/env.sh` as overrides.
 - `riggu.repos`: source deps, imported into `src/external/` (git-ignored).
-- `docs/`: requirements, plan, status.
+- `docs/`: requirements, plan, status, `TUNING.md` (knobs and their sources), `TROUBLESHOOTING.md`.

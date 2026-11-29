@@ -15,10 +15,10 @@ Autonomous exploration: a frontier explorer (C++) drives Nav2 while slam_toolbox
 
 **Algorithm** (every `replan_period`, 2 s, and after each goal)
 1. Frontiers: free `/map` cells (< `occupied_threshold`) with an unknown 4-neighbour, inside the bounds and outside the blacklist, clustered 8-connected; clusters under `min_frontier_size` (0.3 m) are dropped.
-2. Wavefront: Dijkstra from the robot over `/global_costmap/costmap_raw` through known cells under `max_cost`. The launch sets it to the inflation cost at the padded footprint's circumscribed radius (robot.yaml + nav2 `cost_scaling_factor`; ~99 on riggu): with the axle at the front, Nav2's inscribed radius is 7.5 cm, so its 253 would allow goals the footprint can't reach. A robot inside that band escapes through non-lethal cells.
+2. Wavefront: Dijkstra from the robot over `/global_costmap/costmap_raw` through known cells under `max_cost`. The launch sets it to the inflation cost at the padded footprint's circumscribed radius (robot.yaml + nav2 `cost_scaling_factor`; ~99 on riggu): with the axle at the front, Nav2's inscribed radius is 7.5 cm, so its 253 would allow goals the footprint can't reach. A robot inside that band escapes through non-lethal cells, at most `escape_distance` (0.5 m); goal cells are always below `max_cost`.
 3. Per frontier, the goal is the reachable cell within `goal_search_radius` (0.3 m) of it nearest the robot, heading along the approach (the C1 sees all around; no turn on the spot at the goal). Score = travel distance − `size_weight` · size; lowest wins.
 4. The current goal is kept while its frontier exists and nothing beats it by `switch_margin` (1 m). A goal that fails, is reached, or makes no `progress_distance` in `progress_timeout` is blacklisted (`blacklist_radius`, 0.5 m).
-5. Finished when nothing reachable is left for `no_frontier_confirmations` replans, or after `time_limit` (1200 s): return to the start pose (`return_to_start`), then save, also if the return fails.
+5. Finished when nothing reachable is left for `no_frontier_confirmations` replans, or after `time_limit` (1200 s): return to the start pose (`return_to_start`, up to `return_attempts` Nav2 goals), then save, also if the return fails.
 
 **Interfaces**
 

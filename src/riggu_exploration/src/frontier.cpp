@@ -67,7 +67,8 @@ bool Blacklist::contains(const Point & p) const
     });
 }
 
-std::vector<double> wavefront(const CostGrid & costmap, const Point & robot, uint8_t max_cost)
+std::vector<double> wavefront(
+  const CostGrid & costmap, const Point & robot, uint8_t max_cost, double escape_distance)
 {
   const int n = costmap.width * costmap.height;
   std::vector<double> dist(static_cast<size_t>(std::max(n, 0)), kInf);
@@ -103,6 +104,9 @@ std::vector<double> wavefront(const CostGrid & costmap, const Point & robot, uin
         continue;
       }
       const double step = (k < 4 ? 1.0 : M_SQRT2) * costmap.resolution;
+      if (cost >= max_cost && d + step > escape_distance) {
+        continue;  // escaping, but not along the whole inflated band
+      }
       if (d + step < dist[nidx]) {
         dist[nidx] = d + step;
         open.emplace(dist[nidx], nidx);
@@ -216,8 +220,9 @@ void score_frontiers(
           if (di * di + dj * dj > r * r || !costmap.inside(ci + di, cj + dj)) {
             continue;
           }
-          const double d = distances[costmap.index(ci + di, cj + dj)];
-          if (d < f.distance) {
+          const int idx = costmap.index(ci + di, cj + dj);
+          const double d = distances[idx];
+          if (d < f.distance && costmap.data[idx] < params.max_cost) {
             const Point g = costmap.center(ci + di, cj + dj);
             if (!bounds.contains(g) || blacklist.contains(g)) {
               continue;

@@ -192,6 +192,10 @@ TEST(Wavefront, RobotInsideInflationEscapes)
   set_rect<uint8_t>(costmap, 0, 0, 4, 19, riggu_exploration::kInscribed);  // band by a wall
   auto d = riggu_exploration::wavefront(costmap, costmap.center(2, 10), 253);
   EXPECT_TRUE(std::isfinite(d[costmap.index(15, 10)]));
+  // only out, not along the band: (2, 19) is 0.45 m along it, beyond a 0.2 m escape
+  d = riggu_exploration::wavefront(costmap, costmap.center(2, 10), 253, 0.2);
+  EXPECT_TRUE(std::isfinite(d[costmap.index(15, 10)]));
+  EXPECT_TRUE(std::isinf(d[costmap.index(2, 19)]));
   // never through lethal, even when escaping
   set_rect<uint8_t>(costmap, 3, 0, 3, 19, riggu_exploration::kLethal);
   d = riggu_exploration::wavefront(costmap, costmap.center(2, 10), 253);
@@ -273,6 +277,26 @@ TEST(Score, UnreachableFrontiersSortLast)
   frontiers = riggu_exploration::find_frontiers(w.map, params, {}, {});
   riggu_exploration::score_frontiers(frontiers, w.costmap, {}, params, {}, {});
   EXPECT_FALSE(frontiers[0].reachable);
+}
+
+TEST(Score, GoalsAreNeverInsideInflation)
+{
+  // robot inside a band along the left wall, frontier along the band's far end: the goal
+  // must be a free cell, not a band cell reached while escaping
+  auto map = map_grid(40, 20, 0);
+  set_rect<int8_t>(map, 0, 15, 39, 19, -1);  // unknown strip at the top
+  auto costmap = cost_grid(40, 20, 0);
+  set_rect<uint8_t>(costmap, 0, 0, 4, 19, riggu_exploration::kInscribed);
+  SearchParams params;
+  auto frontiers = riggu_exploration::find_frontiers(map, params, {}, {});
+  ASSERT_EQ(frontiers.size(), 1u);
+  auto d = riggu_exploration::wavefront(costmap, costmap.center(2, 12), params.max_cost, 1.0);
+  riggu_exploration::score_frontiers(frontiers, costmap, d, params, {}, {});
+  ASSERT_TRUE(frontiers[0].reachable);
+  int i = 0;
+  int j = 0;
+  ASSERT_TRUE(costmap.cell(frontiers[0].goal, i, j));
+  EXPECT_LT(costmap.data[costmap.index(i, j)], params.max_cost);
 }
 
 TEST(Score, BlacklistedGoalsAreSkipped)

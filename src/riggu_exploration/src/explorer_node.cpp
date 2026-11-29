@@ -148,6 +148,7 @@ public:
     }
     params_.size_weight = declare_parameter("size_weight", 0.5);
     params_.goal_search_radius = declare_parameter("goal_search_radius", 0.3);
+    params_.escape_distance = declare_parameter("escape_distance", 0.5);
     blacklist_.radius = declare_parameter("blacklist_radius", 0.5);
     switch_margin_ = declare_parameter("switch_margin", 1.0);
     progress_timeout_ = declare_parameter("progress_timeout", 30.0);
@@ -157,6 +158,7 @@ public:
     bounds_.max_radius = declare_parameter("max_radius", 0.0);
     bounds_.polygon = load_polygon(declare_parameter("bounds_file", std::string("")));
     return_to_start_ = declare_parameter("return_to_start", true);
+    return_attempts_ = declare_parameter("return_attempts", 3);
     map_dir_ = declare_parameter("map_dir", std::string(""));
     map_name_ = declare_parameter("map_name", std::string(""));
     save_free_thresh_ = declare_parameter("save_free_thresh", 0.25);
@@ -308,7 +310,7 @@ private:
       list_client_->prune_pending_requests();  // controller_manager went away mid-request
       arm_request_pending_ = false;
     }
-    if (!list_client_->service_is_ready()) {
+    if (!rclcpp::ok() || !list_client_->service_is_ready()) {
       return;
     }
     arm_request_pending_ = true;
@@ -383,6 +385,7 @@ private:
       get_logger(), "exploration finished: %s (%.0f s)", why.c_str(),
       (now() - start_time_).seconds());
     if (return_to_start_) {
+      return_tries_ = 1;
       set_state(State::Returning);
       send_goal(*start_pose_);
       RCLCPP_INFO(get_logger(), "returning to (%.2f, %.2f)", start_pose_->x, start_pose_->y);
@@ -461,6 +464,14 @@ private:
     goal_handle_.reset();
     const bool ok = code == rclcpp_action::ResultCode::SUCCEEDED;
     if (state_ == State::Returning) {
+      if (!ok && return_tries_ < return_attempts_) {
+        ++return_tries_;
+        RCLCPP_WARN(
+          get_logger(), "return to start failed; attempt %ld of %ld", return_tries_,
+          return_attempts_);
+        send_goal(*start_pose_);
+        return;
+      }
       if (!ok) {
         RCLCPP_WARN(get_logger(), "return to start failed; saving anyway");
       }
@@ -505,7 +516,8 @@ private:
     }
 
     auto frontiers = find_frontiers(map_, params_, bounds_, blacklist_);
-    const auto distances = wavefront(costmap_, *robot, params_.max_cost);
+    const auto distances = wavefront(
+      costmap_, *robot, params_.max_cost, params_.escape_distance);
     score_frontiers(frontiers, costmap_, distances, params_, bounds_, blacklist_);
     publish_markers(frontiers);
 
@@ -722,6 +734,8 @@ private:
   int64_t confirmations_{2};
   double time_limit_{1200.0};
   bool return_to_start_{true};
+  int64_t return_attempts_{3};
+  int64_t return_tries_{0};
   std::string map_dir_;
   std::string map_name_;
   double save_free_thresh_{0.25};
@@ -777,7 +791,14 @@ private:
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<riggu_exploration::Explorer>());
+  try {
+    rclcpp::spin(std::make_shared<riggu_exploration::Explorer>());
+  } catch (const rclcpp::exceptions::RCLError & e) {
+    // a timer or response racing SIGINT: requests fail once the context is shut down
+    if (rclcpp::ok()) {
+      throw;
+    }
+  }
   rclcpp::shutdown();
   return 0;
 }

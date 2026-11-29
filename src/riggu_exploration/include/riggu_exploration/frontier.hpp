@@ -99,6 +99,8 @@ struct SearchParams
   uint8_t max_cost{kInscribed};   // costmap cells >= this block the wavefront
   double size_weight{0.5};        // score = distance - size_weight * size
   double goal_search_radius{0.3};  // m: reachable cells this close to a frontier count
+  double escape_distance{0.5};     // m: how far the wavefront may run through cells
+                                   // >= max_cost when the robot starts in one
 };
 
 struct Frontier
@@ -115,8 +117,9 @@ struct Frontier
 // Travel distance (m) from the robot to every costmap cell, +inf where unreachable.
 // Cells at or above max_cost (or unknown) are not entered, except to escape when the
 // robot itself starts inside them (inflated cell): then non-lethal cells are allowed
-// until the search reaches a cell below max_cost.
-std::vector<double> wavefront(const CostGrid & costmap, const Point & robot, uint8_t max_cost);
+// along paths of cells >= max_cost up to escape_distance long.
+std::vector<double> wavefront(
+  const CostGrid & costmap, const Point & robot, uint8_t max_cost, double escape_distance = 0.5);
 
 // Free map cells with an unknown 4-neighbour, clustered 8-connected, filtered by size,
 // bounds and blacklist (cells inside a bound-out or blacklisted area are dropped first).
@@ -125,8 +128,8 @@ std::vector<Frontier> find_frontiers(
   const Blacklist & blacklist);
 
 // Fills reachable/goal/distance/score of every frontier from a wavefront over costmap and
-// sorts them, best (lowest score) first; unreachable ones last. Goal cells must be inside
-// the bounds and outside the blacklist.
+// sorts them, best (lowest score) first; unreachable ones last. Goal cells must be below
+// max_cost, inside the bounds and outside the blacklist.
 void score_frontiers(
   std::vector<Frontier> & frontiers, const CostGrid & costmap,
   const std::vector<double> & distances, const SearchParams & params, const Bounds & bounds,

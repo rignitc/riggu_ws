@@ -63,6 +63,7 @@ Check in RViz (`navigation.rviz` shows `/collision_monitor_{stop,slowdown}`) and
 | `blacklist_radius` | 0.5 m | Around failed (and reached) goals; too large hides frontiers in small rooms |
 | `progress_timeout` | 30 s | Gives up on a goal it doesn't close in on (Nav2's own progress checker also aborts) |
 | `time_limit` | 1200 s | Then it returns and saves; `riggu … explore --time-limit` |
+| `return_attempts` | 3 | Nav2 goals to the start pose before it saves where it is |
 | `max_radius`, `bounds_file` | unbounded | Keep the real robot away from stairs and open doors |
 
 ## AMCL and SLAM

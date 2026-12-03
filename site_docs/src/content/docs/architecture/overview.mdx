@@ -1,0 +1,104 @@
+---
+title: System Architecture Overview
+description: How riggu_ws is split into six ROS 2 packages, why simulation and hardware share identical configs, and what runs on the Raspberry Pi 5 versus your laptop.
+---
+
+import { Aside, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+If you just finished driving riggu in Gazebo, you might be wondering how dozens of ROS nodes, YAML files, and scripts fit together without turning into spaghetti.
+
+`riggu_ws` is organized around two core design principles:
+
+1. **Simulation and the real robot share the exact same configs.** There is no `nav2_sim.yaml` vs `nav2_real.yaml`. Every launch file takes `mode:=real|sim|mock` and `use_sim_time:=true|false`, swapping *only* the hardware plugin and clock source.
+2. **One package, one responsibility.** Each ROS 2 package owns a clean slice of the stack, with minimal custom code and upstream ROS 2 packages doing the heavy lifting wherever possible.
+
+## The Six `riggu_*` Packages
+
+<CardGrid>
+  <Card title="riggu_description" icon="document">
+    The physical truth of the robot: `config/robot.yaml`, xacro/URDF geometry, RViz presets, and the `riggu_description.robot` Python helper used by every other package.
+  </Card>
+  <Card title="riggu_bringup" icon="rocket">
+    Brings up the base robot: `ros2_control` (`diff_drive_controller`, joint & IMU broadcasters), RPLIDAR C1 driver, `wheel_twist`, `imu_scale`, `robot_localization` EKF, and `collision_monitor`.
+  </Card>
+  <Card title="riggu_teleop" icon="laptop">
+    Manual driving and safety arbitration: `joy_node`, `teleop_twist_joy`, `twist_mux`, `stop_latch` (latching `/estop` heartbeat), and `arm_switch` (`LB+Start` to arm, `Back` to disarm).
+  </Card>
+  <Card title="riggu_navigation" icon="compass">
+    Mapping and autonomy: `slam_toolbox` (online async SLAM), Nav2 (`map_server`, AMCL, Smac 2D, MPPI controller, costmaps, velocity smoother, behaviors), and `waypoints.py`.
+  </Card>
+  <Card title="riggu_exploration" icon="star">
+    Custom C++17 autonomous frontier explorer: ROS-free `frontier_core` wavefront library, Nav2 goal management, return-to-start, and automatic map + pose-graph saving.
+  </Card>
+  <Card title="riggu_gazebo" icon="puzzle">
+    Gazebo Harmonic simulation worlds (including the 4-room `house.sdf`), `ros_gz_bridge` clock/sensor bridging, and the headless CI smoke test. **Skipped on the Pi.**
+  </Card>
+</CardGrid>
+
+### Non-ROS Folders in the Repository
+
+| Folder / File | What lives there |
+|---|---|
+| `riggu` (root CLI) & `scripts/` | The `./riggu` wrapper, `env.sh` Zenoh profiles, `deploy.sh`, `save_map.sh`, `setup_local.sh`, `setup_tailscale.sh`, and Windows port-proxy script. |
+| `riggu.repos` | Source dependencies fetched into `src/external/` (git-ignored) via `vcs import` — currently `sllidar_ros2` for the RPLIDAR C1. |
+| `config/` | System-level Linux config: `udev/99-riggu.rules` (`/dev/rplidar`) and `tailscale/riggu-policy.hujson` (systemd units live in `src/riggu_bringup/systemd/`). |
+| `docker/` | The ROS 2 Jazzy container image and `docker-compose` config so every laptop matches the Pi's exact ROS distribution. |
+| `docs/` | Engineering logs, requirements, implementation plan, tuning notes, and troubleshooting checklists maintained alongside code PRs. |
+
+## What Runs on the Pi vs. Your Laptop
+
+A key rule on riggu is that **all control, safety, perception, and planning run onboard the Raspberry Pi 5** — never over Wi-Fi. If your laptop closes its lid or Wi-Fi drops for two seconds, the robot keeps navigating safely (or stops cleanly via local watchdogs) instead of driving blind.
+
+| Workload | Raspberry Pi 5 (`mode:=real`) | Developer Laptop (`env.sh remote`) |
+|---|---|---|
+| `ros2_control` + DriveLink USB | Always on (`riggu-base.service`) | Never |
+| RPLIDAR C1 (`/scan`) | Always on | Never |
+| `wheel_twist`, `imu_scale`, `ekf_node` | Always on | Never |
+| `joy_node`, `twist_mux`, `stop_latch`, `arm_switch` | Always on | Never |
+| `collision_monitor` | Always on | Never |
+| `slam_toolbox`, Nav2, `riggu_exploration` | Launched on demand (`./riggu robot ...`) | Never |
+| `rmw_zenohd` router | Always on (TCP `7447`) | Connects as a client |
+| **RViz2**, `ros2 topic/node` CLI, Foxglove | Never (Pi is headless) | Runs locally on your GPU |
+| **Gazebo Harmonic** (`riggu_gazebo`) | **Skipped** (`--packages-skip riggu_gazebo`) | Runs inside the Jazzy Docker container |
+
+<Aside type="tip" title="Why riggu_gazebo is skipped on the Pi">
+  The Pi runs Ubuntu 24.04 headless without Gazebo Harmonic installed. `scripts/deploy.sh` builds the workspace on the Pi with `--packages-skip riggu_gazebo` so deployments stay fast and lean.
+</Aside>
+
+## The Three Execution Modes (`mode:=...`)
+
+Every base launch file accepts a `mode` argument:
+
+| Mode | Hardware Interface | Clock (`use_sim_time`) | Used For |
+|---|---|---|---|
+| `mode:=real` | `drivelink_ros2_control` (USB ESP32-S3) + `sllidar_ros2` | `false` (wall clock) | Real robot on the Raspberry Pi 5. Boots **disarmed**. |
+| `mode:=sim` | `gz_ros2_control` + Gazebo GPU lidar & IMU | `true` (`/clock` from Gazebo) | Laptop development, tuning, and CI smoke tests. Boots **armed**. |
+| `mode:=mock` | `mock_components/GenericSystem` (no physics, no lidar) | `false` | Fast unit & launch tests without starting Gazebo. |
+
+## Explore Each Subsystem
+
+<LinkCard
+  title="Robot Description & Single Source of Truth"
+  description="How robot.yaml drives URDF, Gazebo, controllers, Nav2, and exploration."
+  href="/riggu_ws/architecture/robot-description/"
+/>
+<LinkCard
+  title="Motion Control & Safety Pipeline"
+  description="twist_mux priorities, latching e-stop, velocity-binned collision polygons, and link-loss timeouts."
+  href="/riggu_ws/architecture/motion-and-safety/"
+/>
+<LinkCard
+  title="Odometry & 2D EKF Sensor Fusion"
+  description="wheel_twist, BNO055 gyro scaling, and robot_localization."
+  href="/riggu_ws/architecture/odometry-and-ekf/"
+/>
+<LinkCard
+  title="SLAM & Nav2 Navigation Stack"
+  description="slam_toolbox, AMCL, Smac 2D, MPPI, costmaps, and Raspberry Pi 5 CPU optimizations."
+  href="/riggu_ws/architecture/slam-and-nav2/"
+/>
+<LinkCard
+  title="Autonomous Frontier Exploration"
+  description="Inside our custom C++17 wavefront frontier explorer."
+  href="/riggu_ws/architecture/frontier-exploration/"
+/>

@@ -1,0 +1,82 @@
+---
+title: Motion Control & Safety Pipeline
+description: How velocity commands flow through twist_mux, latching /estop, velocity-binned collision_monitor polygons, and four independent link-loss watchdogs.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import SafetyChainDiagram from '../../../components/diagrams/SafetyChainDiagram.astro';
+import CollisionPolygonsDiagram from '../../../components/diagrams/CollisionPolygonsDiagram.astro';
+
+A mobile robot that drives autonomously in a crowded college lab needs defense in depth: if Nav2 picks a bad path, if Wi-Fi drops, if a node crashes, or if someone steps in front of the lidar, riggu must stop cleanly without waiting for a human to type a command.
+
+Every velocity command in `riggu_ws` is a **stamped** `geometry_msgs/msg/TwistStamped` (the ROS 2 Jazzy standard) and must pass through two safety gates before reaching the wheels.
+
+<SafetyChainDiagram />
+
+## Gate 1: Priority Arbitration (`twist_mux`)
+
+Multiple parts of the system want to drive riggu at different times — the autonomous navigator, a developer's keyboard in Gazebo, or an operator holding the physical gamepad. `twist_mux` (configured in `src/riggu_teleop/config/twist_mux.yaml`) picks exactly **one** winner at any instant based on numeric priority:
+
+| Source | Topic | Priority | Input Timeout | Notes |
+|---|---|---|---|---|
+| **E-Stop Lock** | `/estop` (`std_msgs/Bool`) | **255** (lock) | `0.5 s` | Beats everything. Engaging locks output to zero. |
+| **Gamepad** | `/cmd_vel_joy` | **100** | `0.25 s` | Hold `LB` (deadman) or `RB` (turbo) to publish at 20 Hz. Always overrides Nav2! |
+| **Keyboard** | `/cmd_vel_key` | **50** | `0.5 s` | Simulator convenience (`./riggu teleop`). Not used on real robot. |
+| **Nav2** | `/cmd_vel_nav` | **10** | `0.5 s` | Output of Nav2's `velocity_smoother`. |
+
+### Fail-Safe `/estop` Heartbeat (`stop_latch`)
+
+Pressing **B** on the gamepad toggles `/estop`. Notice the `0.5 s` timeout on the `/estop` lock in `twist_mux.yaml` — that is intentional:
+
+- `stop_latch` publishes `/estop` continuously at **10 Hz** (even when `false`, meaning "not stopped").
+- If `stop_latch` crashes or freezes, `twist_mux` stops receiving the heartbeat, trips the lock after `0.5 s`, and **fails safe to stopped**.
+
+<Aside type="tip" title="Grabbing control from Nav2">
+  Because the gamepad has priority `100` and Nav2 has priority `10`, you never need to kill Nav2 in an emergency. Just hold `LB` and steer away (or tap `B` to latch e-stop, or `Back` to disarm the motors completely).
+</Aside>
+
+## Gate 2: Lidar Safety (`collision_monitor`)
+
+Every command leaving `twist_mux` on `/cmd_vel_mux` enters Nav2's `collision_monitor` (`src/riggu_bringup/config/collision_monitor.yaml`) before being forwarded to `diff_drive_controller` on `/cmd_vel_safe`.
+
+A naive collision monitor draws one big fixed circle around the robot. The problem with a fixed circle is **trapping**: if the robot gets close to a wall, the wall is inside the circle, so the monitor blocks *every* command — including backing away!
+
+riggu avoids trapping by using **velocity-binned polygons** (`type: velocity_polygon`) for both **Stop** and **Slowdown (50% speed)**:
+
+<CollisionPolygonsDiagram />
+
+### How the Stopping Distance Is Calculated
+
+Rather than hard-coding polygon coordinates in YAML, `bringup.launch.py` reads the exact footprint (chassis + wheels) from `robot.yaml`, adds a `3 cm` margin all around, and extends the zone **only in the direction of commanded travel** using basic stopping physics:
+
+```text
+d_stop = v * t_latency + v² / (2 * a)
+```
+
+With `t_latency = 0.35 s` (covering the 10 Hz lidar scan period, Zenoh transport, monitor, and controller loop) and `a = 1.0 m/s²` (`limits.max_linear_accel`):
+
+| Velocity Bin | Commanded `vx` | Stop Zone Ahead/Behind | Slowdown Zone (50%) |
+|---|---|---|---|
+| `turn` | `\|vx\| ≤ 0.02 m/s` | Footprint + `0.03 m` only | Footprint + `0.03 m` (+ `0.05 m` sides) |
+| `forward_slow` / `backward_slow` | `0.02 – 0.15 m/s` | `+0.06 m` | Stop + `0.25 m` |
+| `forward_mid` / `backward_mid` | `0.15 – 0.30 m/s` | `+0.15 m` | Stop + `0.25 m` |
+| `forward_fast` / `backward_fast` | `0.30 – 0.50 m/s` | `+0.30 m` | Stop + `0.25 m` |
+
+- **No single-pixel false trips**: requires `min_points: 4` lidar returns inside a polygon to trigger.
+- **Lidar lost = stop**: if `/scan` goes silent for more than `source_timeout: 1.0 s`, `collision_monitor` halts the robot (disabled automatically in `mode:=mock`, which has no lidar).
+- **What if you need to manually squeeze past a tight spot?** Launch bringup with `collision_check_joy:=false`. That rewires `collision_monitor` to check only `/cmd_vel_nav → /cmd_vel_nav_checked` while letting the human gamepad go directly from `twist_mux` to `/cmd_vel_safe`.
+
+## Four-Layer Link-Loss Timeout Chain
+
+What happens if the gamepad battery dies mid-drive, or a ROS node hangs? Four independent watchdogs cascade to zero velocity:
+
+1. **`teleop_twist_joy` deadman**: releasing `LB`/`RB` (or losing USB/BT `/joy`) immediately stops `/cmd_vel_joy`.
+2. **`twist_mux` input timeout (`0.25 s` joy / `0.5 s` nav)**: drops any stale source and falls through to zero.
+3. **`diff_drive_controller` `cmd_vel_timeout` (`0.5 s`)**: zeroes wheel velocity targets if `/cmd_vel_safe` stops arriving (including if `collision_monitor` itself crashes).
+4. **DriveLink ESP32-S3 hardware watchdog (`200 ms`)**: if the Raspberry Pi freezes or the USB cable unplugs, the microcontroller firmware cuts motor drive in `200 ms`.
+
+## Software Never Arms on the Real Robot
+
+On `mode:=real`, `bringup.launch.py` loads `diff_drive_controller` in the **`inactive` (disarmed)** state. No CLI command, Nav2 goal, or launch file can arm the wheels remotely — only a physical person holding **`LB + Start` for 1 second** on the gamepad triggers `arm_switch`.
+
+If the DriveLink USB board was power-cycled or unconfigured, `arm_switch` automatically calls `/drivelink_diagnostics/recover` before activating `diff_drive_controller`. Tapping **`Back`** disarms immediately.

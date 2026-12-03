@@ -1,0 +1,115 @@
+---
+// Theme-aware diagram: Odometry & 2D EKF fusion pipeline (wheel_twist + imu_scale -> ekf_node)
+---
+
+<figure class="riggu-diagram not-content">
+  <svg viewBox="0 0 780 280" role="img" aria-label="Odometry and EKF fusion pipeline showing wheel encoders through wheel_twist and BNO055 through imu_scale into ekf_node publishing odometry/filtered and TF odom to base_footprint">
+    <defs>
+      <marker id="ekf-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-wire)" />
+      </marker>
+      <marker id="ekf-arrow-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-cyan-stroke)" />
+      </marker>
+      <marker id="ekf-arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-emerald-stroke)" />
+      </marker>
+      <pattern id="ekf-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
+      </pattern>
+    </defs>
+
+    <rect width="780" height="280" rx="10" fill="url(#ekf-dots)" />
+
+    <text x="18" y="24" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">HARDWARE / BROADCASTERS</text>
+    <text x="234" y="24" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">PRE-PROCESSING</text>
+    <text x="454" y="24" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">2D SENSOR FUSION</text>
+    <text x="634" y="24" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">OUTPUTS</text>
+
+    <!-- ===================== CONNECTORS ===================== -->
+    <!-- Encoders -> wheel_twist -->
+    <line x1="176" y1="84" x2="232" y2="84" stroke="var(--dg-cyan-stroke)" stroke-width="1.9" marker-end="url(#ekf-arrow-cyan)" />
+    <!-- IMU -> imu_scale -->
+    <line x1="176" y1="202" x2="232" y2="202" stroke="var(--dg-cyan-stroke)" stroke-width="1.9" marker-end="url(#ekf-arrow-cyan)" />
+
+    <!-- wheel_twist -> ekf_node -->
+    <path d="M 392 84 L 418 84 Q 426 84 426 92 L 426 116 Q 426 124 434 124 L 452 124" stroke="var(--dg-wire)" stroke-width="1.9" fill="none" marker-end="url(#ekf-arrow)" />
+    <!-- imu_scale -> ekf_node -->
+    <path d="M 392 202 L 418 202 Q 426 202 426 194 L 426 168 Q 426 160 434 160 L 452 160" stroke="var(--dg-wire)" stroke-width="1.9" fill="none" marker-end="url(#ekf-arrow)" />
+
+    <!-- ekf_node -> outputs -->
+    <path d="M 594 124 L 610 124 Q 618 124 618 116 L 618 92 Q 618 84 626 84 L 632 84" stroke="var(--dg-emerald-stroke)" stroke-width="2" fill="none" marker-end="url(#ekf-arrow-emerald)" />
+    <path d="M 594 160 L 610 160 Q 618 160 618 168 L 618 192 Q 618 200 626 200 L 632 200" stroke="var(--dg-emerald-stroke)" stroke-width="2" fill="none" marker-end="url(#ekf-arrow-emerald)" />
+
+    <!-- ===================== COL 1: BROADCASTERS ===================== -->
+    <g transform="translate(18, 48)">
+      <rect width="158" height="72" rx="10" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.6" />
+      <text x="79" y="25" text-anchor="middle" fill="var(--dg-text)" font-size="12" font-weight="700">Wheel Encoders</text>
+      <text x="79" y="43" text-anchor="middle" fill="var(--dg-cyan-text)" font-size="10.5" class="dg-mono">joint_state_broadcaster</text>
+      <text x="79" y="60" text-anchor="middle" fill="var(--dg-muted)" font-size="10">Always on (even disarmed)</text>
+    </g>
+
+    <g transform="translate(18, 166)">
+      <rect width="158" height="72" rx="10" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.6" />
+      <text x="79" y="25" text-anchor="middle" fill="var(--dg-text)" font-size="12" font-weight="700">BNO055 IMU</text>
+      <text x="79" y="43" text-anchor="middle" fill="var(--dg-cyan-text)" font-size="10.5" class="dg-mono">imu_sensor_broadcaster</text>
+      <text x="79" y="60" text-anchor="middle" fill="var(--dg-muted)" font-size="10">frame: imu_link (yaw π)</text>
+    </g>
+
+    <!-- Topic pills Col 1->2 -->
+    <g transform="translate(179, 100)">
+      <rect width="50" height="18" rx="9" fill="var(--dg-pill-bg)" stroke="var(--dg-pill-border)" />
+      <text x="25" y="12.5" text-anchor="middle" fill="var(--dg-pill-text)" font-size="8.5" class="dg-mono">/joint…</text>
+    </g>
+    <g transform="translate(186, 218)">
+      <rect width="36" height="18" rx="9" fill="var(--dg-pill-bg)" stroke="var(--dg-pill-border)" />
+      <text x="18" y="12.5" text-anchor="middle" fill="var(--dg-pill-text)" font-size="8.5" class="dg-mono">/imu</text>
+    </g>
+
+    <!-- ===================== COL 2: PRE-PROCESSING ===================== -->
+    <g transform="translate(234, 44)">
+      <rect width="158" height="80" rx="10" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.7" />
+      <text x="79" y="24" text-anchor="middle" fill="var(--dg-text)" font-size="12.5" font-weight="700" class="dg-mono">wheel_twist</text>
+      <text x="79" y="42" text-anchor="middle" fill="var(--dg-slate-text)" font-size="10.5">Differentiates positions</text>
+      <text x="79" y="58" text-anchor="middle" fill="var(--dg-muted)" font-size="10" class="dg-mono">vx, vy=0, vyaw</text>
+      <text x="79" y="72" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5" class="dg-mono">→ /wheel/twist</text>
+    </g>
+
+    <g transform="translate(234, 162)">
+      <rect width="158" height="80" rx="10" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.7" />
+      <text x="79" y="24" text-anchor="middle" fill="var(--dg-text)" font-size="12.5" font-weight="700" class="dg-mono">imu_scale</text>
+      <text x="79" y="42" text-anchor="middle" fill="var(--dg-slate-text)" font-size="10.5">gyro.z ÷ 1.032 (real)</text>
+      <text x="79" y="58" text-anchor="middle" fill="var(--dg-muted)" font-size="10" class="dg-mono">vyaw (yaw opt-in)</text>
+      <text x="79" y="72" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5" class="dg-mono">→ /imu/corrected</text>
+    </g>
+
+    <!-- ===================== COL 3: EKF ===================== -->
+    <g transform="translate(454, 90)">
+      <rect width="140" height="104" rx="12" fill="var(--dg-violet-bg)" stroke="var(--dg-violet-stroke)" stroke-width="2" />
+      <text x="70" y="29" text-anchor="middle" fill="var(--dg-text)" font-size="13.5" font-weight="700" class="dg-mono">ekf_node</text>
+      <text x="70" y="47" text-anchor="middle" fill="var(--dg-violet-text)" font-size="10.5">robot_localization</text>
+      <line x1="14" y1="58" x2="126" y2="58" stroke="var(--dg-violet-stroke)" stroke-opacity="0.35" />
+      <text x="70" y="74" text-anchor="middle" fill="var(--dg-muted)" font-size="10">30 Hz · two_d_mode</text>
+      <text x="70" y="90" text-anchor="middle" fill="var(--dg-muted)" font-size="10">gyro-only default</text>
+    </g>
+
+    <!-- ===================== COL 4: OUTPUTS ===================== -->
+    <g transform="translate(634, 52)">
+      <rect width="128" height="64" rx="10" fill="var(--dg-emerald-bg)" stroke="var(--dg-emerald-stroke)" stroke-width="1.6" />
+      <text x="64" y="25" text-anchor="middle" fill="var(--dg-text)" font-size="11.5" font-weight="700" class="dg-mono">/odometry/filtered</text>
+      <text x="64" y="43" text-anchor="middle" fill="var(--dg-emerald-text)" font-size="10">Nav2 MPPI &amp; BT</text>
+      <text x="64" y="56" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">velocity_smoother</text>
+    </g>
+
+    <g transform="translate(634, 168)">
+      <rect width="128" height="64" rx="10" fill="var(--dg-emerald-bg)" stroke="var(--dg-emerald-stroke)" stroke-width="1.6" />
+      <text x="64" y="25" text-anchor="middle" fill="var(--dg-text)" font-size="11.5" font-weight="700">TF Transform</text>
+      <text x="64" y="43" text-anchor="middle" fill="var(--dg-emerald-text)" font-size="10" class="dg-mono">odom → base_footprint</text>
+      <text x="64" y="56" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">Sole TF owner</text>
+    </g>
+  </svg>
+
+  <figcaption class="riggu-diagram__caption">
+    <span><code>diff_drive_controller</code> has <code>enable_odom_tf: false</code>. <code>wheel_twist</code> keeps velocity flowing while disarmed so EKF covariance never diverges.</span>
+  </figcaption>
+</figure>

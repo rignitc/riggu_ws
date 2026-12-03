@@ -1,0 +1,92 @@
+---
+title: Odometry & 2D EKF Sensor Fusion
+description: How riggu fuses wheel encoder velocities and the BNO055 IMU gyro in robot_localization, why wheel_twist reads /joint_states, and why gyro-only fusion is the default.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import EkfFusionDiagram from '../../../components/diagrams/EkfFusionDiagram.astro';
+
+Before SLAM or Nav2 can match lidar scans or plan smooth paths, riggu needs a fast, smooth estimate of how far it moved since the last fraction of a second. That is the job of the **odometry** pipeline (`odom → base_footprint` at **30 Hz**).
+
+Wheel encoders are great at measuring forward distance on flat floors, but wheels can slip during tight turns or on dusty tiles. An IMU gyroscope is great at measuring turning rate (`vyaw`), but it cannot measure forward speed without noisy double integration. Combining them with an **Extended Kalman Filter (EKF)** via `robot_localization` gives us the best of both worlds.
+
+<EkfFusionDiagram />
+
+## Sole Owner of `odom → base_footprint`
+
+In ROS 2, **two nodes must never publish the same TF transform**, or your robot will jitter violently between two competing poses in RViz.
+
+In `src/riggu_bringup/config/controllers.yaml`:
+
+```yaml
+diff_drive_controller:
+  ros__parameters:
+    enable_odom_tf: false   # EKF owns odom -> base_footprint; this only publishes /odom
+```
+
+`ekf_filter_node` (`src/riggu_bringup/config/ekf.yaml`) is the sole broadcaster of `odom → base_footprint` and publishes the fused state on `/odometry/filtered`.
+
+## Input 1: `wheel_twist` (Why Not `/odom`?)
+
+A classic subtle bug with `ros2_control` + `robot_localization` happens when a robot boots **disarmed**:
+
+- While `diff_drive_controller` is inactive (disarmed), it stops publishing `/odom`.
+- If `ekf_node` only listened to `/odom`, it would receive **zero velocity measurements** while sitting idle on the floor. Without measurements, the EKF's velocity uncertainty (covariance) grows without bound — and the moment you arm the robot or push it by hand, its pose estimate can jump wildly.
+
+To solve this, `riggu_bringup` runs a lightweight node called **`wheel_twist`**:
+
+- It subscribes to `/joint_states` from `joint_state_broadcaster`, which stays active **even while disarmed**.
+- It differentiates consecutive left and right wheel encoder positions using `wheel.radius` and `wheel.separation` from `robot.yaml`.
+- It publishes `geometry_msgs/msg/TwistWithCovarianceStamped` on `/wheel/twist` carrying:
+  - **`vx`** (forward velocity),
+  - **`vy = 0`** (enforcing the non-holonomic constraint — riggu cannot slide sideways), and
+  - **`vyaw`** (angular velocity from differential wheel speeds).
+
+Even if you pick riggu up or roll it across the lab while disarmed, `/wheel/twist` keeps feeding valid velocities to the EKF.
+
+## Input 2: BNO055 IMU & `imu_scale`
+
+riggu's BNO055 IMU sits on the DriveLink PCB behind and to the left of the drive axle (`x = -0.155 m, y = +0.100 m`), rotated **180° in yaw** relative to `base_link` (`imu.yaw: 3.14159265` in `robot.yaml`). Because `imu_sensor_broadcaster` stamps `/imu` with `frame_id: imu_link`, `ekf_node` uses TF to rotate angular rates into `base_footprint` automatically.
+
+### The 3.2% Gyro Scale Fix (`imu_scale`)
+
+During Phase 4 floor-mark spin calibration (`2026-11-28`), spinning riggu an exact `360°` produced an integrated BNO055 yaw of `371.7°` — the raw gyro read **3.2% fast**.
+
+Until the firmware fix lands upstream (`drivelink_v2#136`), `riggu_bringup/imu_scale` sits between `/imu` and `/imu/corrected`:
+
+- On **`mode:=real`**, it divides `angular_velocity.z` by `imu.gyro_z_scale` (`1.032` from `robot.yaml`).
+- On **`mode:=sim`** and **`mode:=mock`**, it passes `/imu` through unchanged (`scale = 1.0`).
+
+### Why Gyro-Only (`use_imu_orientation:=false`) Is the Default
+
+The BNO055 runs internal 9-DOF fusion (`NDOF` mode) that combines gyro, accelerometer, and magnetometer into an absolute heading quaternion. Sounds great in theory — until you drive on a real college lab floor:
+
+<Aside type="caution" title="Indoor steel vs. magnetometers">
+  During floor testing (`2026-11-28`), steel rebar in the floor and motor currents pulled the BNO055's magnetometer heading **3–6° off** during straight drives, visibly bending corridors in SLAM.
+</Aside>
+
+Because of this, `bringup.launch.py` defaults to `use_imu_orientation:=false`, which overlays `ekf_gyro_only.yaml` on top of `ekf.yaml`:
+
+| State Variable | `/wheel/twist` (`twist0`) | `/imu/corrected` (`imu0`) |
+|---|---|---|
+| `vx` (forward speed) | **Fused** | — |
+| `vy` (lateral = 0) | **Fused** | — |
+| `yaw` (absolute heading) | — | Off by default (`true` only if `use_imu_orientation:=true`) |
+| `vyaw` (turn rate) | **Fused** | **Fused** (tight variance `1e-6` — dominates turns!) |
+
+Notice how cleanly this behaves:
+
+- On straight runs, the calibrated encoders govern distance while the low-noise gyro keeps heading straight.
+- On tight spins, the gyro's tight covariance (`1.0e-6` vs wheel twist's `0.01`) dominates `vyaw`, catching wheel slip without ever trusting a warped magnetic field.
+- Need to debug wheel-only odometry? Launch with `imu:=false` to drop all `imu0*` keys cleanly.
+
+## Checking Odometry Health Live
+
+You can inspect how well wheel odometry and the EKF agree in real time using the built-in verification script:
+
+```bash
+# Inside the container (or on the robot via remote profile)
+ros2 run riggu_bringup odom_check
+```
+
+For full calibration steps on the real robot, see [Setup & Calibration](../../robot/setup-and-calibration/).

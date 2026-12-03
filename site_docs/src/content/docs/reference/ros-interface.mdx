@@ -1,0 +1,78 @@
+---
+title: ROS 2 Interface Reference
+description: Complete reference of topics, message types, publishers, subscribers, services, actions, TF frames, and systemd units in riggu_ws.
+---
+
+Keep this page bookmarked when writing new nodes, debugging with `ros2 topic echo`, or inspecting the graph in RViz2.
+
+## Velocity & Safety Topics
+
+All velocity topics in `riggu_ws` use **`geometry_msgs/msg/TwistStamped`** (stamped in `base_footprint`).
+
+| Topic | Type | Publisher | Subscriber | Notes |
+|---|---|---|---|---|
+| `/cmd_vel_joy` | `TwistStamped` | `teleop_twist_joy_node` | `twist_mux` | Priority `100`, timeout `0.25 s` (20 Hz while `LB`/`RB` held) |
+| `/cmd_vel_key` | `TwistStamped` | `teleop_twist_keyboard` | `twist_mux` | Priority `50`, timeout `0.5 s` (sim only) |
+| `/cmd_vel_nav_raw` | `TwistStamped` | Nav2 `controller_server` & `behavior_server` | `velocity_smoother` | Raw planner/recovery velocity commands |
+| `/cmd_vel_nav` | `TwistStamped` | `velocity_smoother` | `twist_mux` (or `collision_monitor` if `collision_check_joy:=false`) | Priority `10`, timeout `0.5 s` |
+| `/cmd_vel_mux` | `TwistStamped` | `twist_mux` | `collision_monitor` | Winning command before lidar safety check |
+| `/cmd_vel_safe` | `TwistStamped` | `collision_monitor` | `diff_drive_controller` | Final safe command to wheels (`cmd_vel_timeout: 0.5 s`) |
+| `/estop` | `std_msgs/Bool` | `stop_latch` | `twist_mux` | Priority `255` lock; 10 Hz heartbeat (dead = fail-safe stop) |
+| `/collision_monitor_state` | `nav2_msgs/CollisionMonitorState` | `collision_monitor` | Diagnostics / RViz | Active action (`NONE`, `SLOWDOWN`, `STOP`) |
+| `/collision_monitor_stop` | `geometry_msgs/PolygonStamped` | `collision_monitor` | RViz2 | Active velocity-binned Stop polygon |
+| `/collision_monitor_slowdown` | `geometry_msgs/PolygonStamped` | `collision_monitor` | RViz2 | Active velocity-binned Slowdown polygon |
+
+## Sensor, State & Odometry Topics
+
+| Topic | Type | Publisher | Subscribers | Rate / Notes |
+|---|---|---|---|---|
+| `/scan` | `sensor_msgs/LaserScan` | `sllidar_node` (real) / `ros_gz_bridge` (sim) | `collision_monitor`, `slam_toolbox`, `amcl`, Nav2 costmaps | `10 Hz`, frame `laser`, `500` beams, `0.05–12 m` |
+| `/joint_states` | `sensor_msgs/JointState` | `joint_state_broadcaster` | `robot_state_publisher`, `wheel_twist`, `calibrate_wheels` | `50 Hz`, always active even while disarmed |
+| `/wheel/twist` | `TwistWithCovarianceStamped` | `wheel_twist` | `ekf_filter_node` | `vx`, `vy=0`, `vyaw` from encoder position diffs |
+| `/imu` | `sensor_msgs/Imu` | `imu_sensor_broadcaster` (real) / Gazebo (sim) | `imu_scale`, `odom_check` | Frame `imu_link` (yawed `180°`) |
+| `/imu/corrected` | `sensor_msgs/Imu` | `imu_scale` | `ekf_filter_node` | Real: `angular_velocity.z ÷ 1.032`; sim: pass-through |
+| `/odom` | `nav_msgs/Odometry` | `diff_drive_controller` | `odom_check` | `50 Hz`, wheel-only (`enable_odom_tf: false`; pauses when disarmed) |
+| `/odometry/filtered` | `nav_msgs/Odometry` | `ekf_filter_node` | Nav2 (`bt_navigator`, `controller_server`, `velocity_smoother`), `odom_check` | `30 Hz`, fused 2D odometry |
+| `/joy` | `sensor_msgs/Joy` | `joy_node` | `teleop_twist_joy`, `stop_latch`, `arm_switch`, `explorer` | `20 Hz` autorepeat from `/dev/input/js0` |
+| `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | DriveLink / controllers | Monitoring | Board faults & hardware status |
+
+## Mapping, Navigation & Exploration Topics
+
+| Topic | Type | Publisher | Purpose |
+|---|---|---|---|
+| `/map` | `nav_msgs/OccupancyGrid` | `slam_toolbox` or `map_server` | Static / live 5 cm 2D occupancy grid (`transient_local`) |
+| `/global_costmap/costmap_raw` | `nav2_msgs/Costmap` | Nav2 `global_costmap` | Raw cost grid (`0–254`) read by `riggu_exploration` |
+| `/plan` | `nav_msgs/Path` | Nav2 `planner_server` | Active global path from Smac 2D |
+| `/explorer/state` | `std_msgs/String` | `explorer` | Latched state: `idle`, `exploring`, `returning`, `saving`, `done` |
+| `/explorer/markers` | `visualization_msgs/MarkerArray` | `explorer` | Active (green), candidate (orange), and blacklisted (grey) frontiers |
+
+## Key Services & Actions
+
+| Name | Kind | Interface | Purpose |
+|---|---|---|---|
+| `/explorer/start` | Service | `std_srvs/srv/Trigger` | Start autonomous exploration (requires armed controller) |
+| `/explorer/stop` | Service | `std_srvs/srv/Trigger` | Cancel active exploration goal and return to `idle` |
+| `/navigate_to_pose` | Action | `nav2_msgs/action/NavigateToPose` | Drive autonomously to a single `(x, y, yaw)` goal |
+| `/navigate_through_poses` | Action | `nav2_msgs/action/NavigateThroughPoses` | Multi-pose route navigation |
+| `/slam_toolbox/serialize_map` | Service | `slam_toolbox/srv/SerializePoseGraph` | Save `.posegraph` + `.data` for later map resumption |
+| `/drivelink_diagnostics/recover` | Service | `std_srvs/srv/Trigger` | Reconfigure DriveLink hardware after link loss (stays disarmed) |
+| `/drivelink_diagnostics/ack_fault` | Service | `std_srvs/srv/Trigger` | Clear latched DriveLink board fault |
+| `/controller_manager/switch_controller` | Service | `controller_manager_msgs/srv/SwitchController` | Used by `arm_switch` to activate/deactivate `diff_drive_controller` |
+
+## REP-105 TF Frame Tree
+
+| Parent → Child | Owner | Type |
+|---|---|---|
+| `map → odom` | `slam_toolbox` (mapping) or `amcl` (localization) | Dynamic |
+| `odom → base_footprint` | `ekf_filter_node` (sole owner, 30 Hz) | Dynamic |
+| `base_footprint → base_link` | `robot_state_publisher` | Static (`z = wheel.radius`) |
+| `base_link → left_wheel`, `right_wheel` | `robot_state_publisher` (from `/joint_states`) | Dynamic |
+| `base_link → caster_link`, `laser`, `imu_link` | `robot_state_publisher` (from `robot.yaml`) | Static |
+
+## Systemd Units on the Raspberry Pi 5
+
+| Service Unit | Source | Role |
+|---|---|---|
+| `rmw-zenohd.service` | `src/riggu_bringup/systemd/rmw-zenohd.service` | Zenoh router listening on TCP `7447` |
+| `drivelink-agent.service` | DriveLink apt package | USB serial bridge & web/API (`:47620`) |
+| `riggu-base.service` | `src/riggu_bringup/systemd/riggu-base.service` | Base robot bringup (`mode:=real`, disarmed, `LimitRTPRIO=99`, reads `/etc/default/riggu-base`) |

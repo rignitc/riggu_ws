@@ -1,0 +1,99 @@
+---
+title: Autonomous Exploration
+description: Let riggu map an unknown environment completely on its own using riggu_exploration's C++ frontier explorer, return to start, and auto-save the map.
+---
+
+import { Aside, Steps, Tabs, TabItem, Badge } from '@astrojs/starlight/components';
+import PhotoSlot from '../../../components/PhotoSlot.astro';
+
+<Badge text="Beginner" variant="tip" /> <Badge text="10 min hands-on" variant="note" />
+
+**What you'll do:** Run riggu's custom C++ frontier explorer (`riggu_exploration`) in Gazebo so it maps the whole house autonomously, returns to its starting pose, and saves the finished map automatically.
+
+---
+
+## How Frontier Exploration Works (In Plain English)
+
+Instead of you driving around with the keyboard during SLAM, the **explorer** looks at the map being built by `slam_toolbox` and finds **frontiers** — the boundary edges where **known free space meets unknown grey space**.
+
+Every 2 seconds it:
+1. Clusters all frontier edges on `/map`.
+2. Runs a fast Dijkstra wavefront over the Nav2 global costmap to find which frontiers are actually **reachable** without squeezing too close to walls.
+3. Picks the best frontier (balancing **close distance** vs **large unexplored opening**) and sends a `NavigateToPose` goal to Nav2.
+4. Blacklists any goal that is unreachable or gets stuck so riggu never loops forever.
+5. When no reachable frontiers remain (or the time limit expires), drives **back to its start pose** and **automatically saves** both the `.yaml`/`.pgm` map and `.posegraph`!
+
+---
+
+## Run Autonomous Exploration in Sim
+
+Make sure `./riggu sim` is running in Terminal 1 — and make sure neither `riggu slam` nor `riggu nav` is running.
+
+<Steps>
+
+1. **Launch the exploration stack** (Nav2 + `slam_toolbox` + `map_saver` + `explorer` + RViz) in Terminal 2:
+
+   <Tabs>
+     <TabItem label="Terminal CLI">
+       ```bash
+       ./riggu explore
+       ```
+     </TabItem>
+     <TabItem label="VS Code Task">
+       **Tasks: Run Task** → **`riggu: explore`**
+     </TabItem>
+   </Tabs>
+
+   Wait a few seconds until RViz shows the initial laser scan and the start room's map.
+
+2. **Start exploring** in Terminal 3:
+
+   <Tabs>
+     <TabItem label="Terminal CLI">
+       ```bash
+       ./riggu explore start
+       ```
+     </TabItem>
+     <TabItem label="VS Code Task">
+       **Tasks: Run Task** → **`riggu: explore start`**
+     </TabItem>
+   </Tabs>
+
+   Watch riggu pick a green frontier marker, plan a path, drive through doorways, and uncover room after room!
+
+3. **Watch the live state** *(optional, in another shell)*:
+   ```bash
+   ./riggu shell -c "ros2 topic echo /explorer/state"
+   ```
+   You will see it progress through: `idle` → `exploring` → `returning` → `saving` → `done`.
+
+4. **Check your saved map:**
+   When exploration finishes, the map and pose graph are saved automatically to `maps/explore_<YYYYmmdd_HHMMSS>.*` (or whatever name you passed via `--name`). You can immediately navigate on it with `./riggu nav --map <name>`!
+
+</Steps>
+
+<PhotoSlot
+  title="Frontier Explorer Markers in RViz"
+  filename="rviz-explore.png"
+  description="RViz exploration.rviz view showing green/yellow scored frontier clusters, the chosen navigation goal arrow, grey unreachable frontiers, blacklist spheres, and optional bounds."
+/>
+
+---
+
+## Handy Options & Early Stop
+
+| Command / Option | What it does |
+|---|---|
+| `./riggu explore stop` | Stops exploration immediately and cancels the Nav2 goal (does not return or auto-save) |
+| `./riggu explore --max-radius 3` | Keeps all frontier goals within **3 meters** of the start pose |
+| `./riggu explore --bounds my_poly.yaml` | Restricts exploration to a YAML polygon (`[[x, y], ...]`) in the `map` frame |
+| `./riggu explore --name myhouse` | Custom filename for the saved map (existing names are never overwritten) |
+| `./riggu explore --time-limit 300` | Stops exploring after 300 s, then returns home and saves |
+
+<Aside type="tip" title="Try overriding with teleop mid-run!">
+  While riggu is exploring in sim, open `./riggu teleop` and press a key — `twist_mux` immediately hands control to you! On the real robot, the physical gamepad does the exact same thing, and holding `LB + Y` for 1 second toggles exploration on/off.
+</Aside>
+
+---
+
+**Next up:** [VS Code & Debugging →](../vscode/)

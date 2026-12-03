@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 360" fill="none">
+  <defs>
+    <radialGradient id="scanGlow" cx="50%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+      <stop offset="65%" stop-color="#0ea5e9" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Subtle background grid -->
+  <rect width="420" height="360" rx="20" fill="#0f172a"/>
+  <g stroke="#1e293b" stroke-width="1">
+    <path d="M60 0V360M120 0V360M180 0V360M240 0V360M300 0V360M360 0V360"/>
+    <path d="M0 60H420M0 120H420M0 180H420M0 240H420M0 300H420"/>
+  </g>
+
+  <!-- Lidar scan rings centered on front axle (210, 145) -->
+  <circle cx="210" cy="145" r="145" fill="url(#scanGlow)"/>
+  <circle cx="210" cy="145" r="70" stroke="#0ea5e9" stroke-opacity="0.35" stroke-dasharray="5 5"/>
+  <circle cx="210" cy="145" r="115" stroke="#0ea5e9" stroke-opacity="0.25" stroke-dasharray="5 7"/>
+  <circle cx="210" cy="145" r="155" stroke="#0ea5e9" stroke-opacity="0.16" stroke-dasharray="4 8"/>
+
+  <!-- Forward (+X) arrow -->
+  <line x1="210" y1="95" x2="210" y2="38" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M202 48L210 35L218 48" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="222" y="46" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="600">+X forward</text>
+
+  <!-- Left (+Y) arrow -->
+  <line x1="150" y1="145" x2="96" y2="145" stroke="#34d399" stroke-width="2" stroke-linecap="round"/>
+  <path d="M106 138L94 145L106 152" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="48" y="136" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="600">+Y left</text>
+
+  <!-- Drive wheels (front axle, 385.3 mm separation) -->
+  <rect x="118" y="113" width="20" height="64" rx="7" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+  <rect x="282" y="113" width="20" height="64" rx="7" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+  <!-- Axle shaft -->
+  <line x1="138" y1="145" x2="282" y2="145" stroke="#94a3b8" stroke-width="3" stroke-dasharray="6 4"/>
+
+  <!-- Chassis deck (single deck, axle toward front) -->
+  <rect x="144" y="102" width="132" height="176" rx="16" fill="#1e293b" stroke="#7dd3fc" stroke-width="2.5"/>
+
+  <!-- Raspberry Pi 5 & DriveLink silhouettes -->
+  <rect x="160" y="192" width="44" height="58" rx="6" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+  <text x="168" y="225" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, monospace" font-size="10">Pi 5</text>
+
+  <rect x="214" y="192" width="46" height="58" rx="6" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+  <text x="218" y="218" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, monospace" font-size="9">Drive</text>
+  <text x="220" y="230" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, monospace" font-size="9">Link</text>
+  <!-- BNO055 IMU dot -->
+  <circle cx="176" cy="240" r="4" fill="#f59e0b"/>
+
+  <!-- RPLIDAR C1 centered over axle -->
+  <rect x="190" y="125" width="40" height="40" rx="10" fill="#082f49" stroke="#38bdf8" stroke-width="2"/>
+  <circle cx="210" cy="145" r="12" fill="#0ea5e9"/>
+  <circle cx="210" cy="145" r="4" fill="#e0f2fe"/>
+
+  <!-- Rear ball caster -->
+  <circle cx="210" cy="264" r="8" fill="#475569" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <!-- Labels -->
+  <text x="20" y="336" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11">RIG · riggu · top-down layout (REP-103)</text>
+  <text x="292" y="104" fill="#bae6fd" font-family="ui-monospace, SFMono-Regular, monospace" font-size="10">RPLIDAR C1</text>
+  <line x1="230" y1="138" x2="288" y2="104" stroke="#38bdf8" stroke-width="1" stroke-opacity="0.7"/>
+  <text x="292" y="270" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, monospace" font-size="10">Ball caster</text>
+  <line x1="218" y1="264" x2="288" y2="266" stroke="#94a3b8" stroke-width="1" stroke-opacity="0.7"/>
+  <text x="44" y="244" fill="#fcd34d" font-family="ui-monospace, SFMono-Regular, monospace" font-size="10">BNO055 IMU</text>
+  <line x1="115" y1="240" x2="171" y2="240" stroke="#f59e0b" stroke-width="1" stroke-opacity="0.7"/>
+</svg>

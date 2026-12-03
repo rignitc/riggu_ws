@@ -1,0 +1,112 @@
+---
+title: Drive in the Simulator
+description: Launch riggu in Gazebo Harmonic + RViz, drive it with keyboard teleop, and see the shared safety pipeline in action.
+---
+
+import { Aside, Steps, Tabs, TabItem, Badge } from '@astrojs/starlight/components';
+import PhotoSlot from '../../../components/PhotoSlot.astro';
+import SafetyChainDiagram from '../../../components/diagrams/SafetyChainDiagram.astro';
+
+<Badge text="Beginner" variant="tip" /> <Badge text="10 min hands-on" variant="note" />
+
+**What you'll do:** Launch the Gazebo Harmonic 4-room house simulation, open RViz, drive riggu around with your keyboard, and test the collision monitor.
+
+---
+
+## Launch the Simulation & Drive
+
+<Steps>
+
+1. **Start Gazebo + RViz** in Terminal 1:
+
+   <Tabs>
+     <TabItem label="Terminal CLI">
+       ```bash
+       ./riggu sim
+       ```
+     </TabItem>
+     <TabItem label="VS Code Task">
+       Press `Ctrl+Shift+P` → **Tasks: Run Task** → **`riggu: sim`**
+     </TabItem>
+   </Tabs>
+
+   Two windows open:
+   - **Gazebo Harmonic** with riggu spawned inside a 10 × 8 m, 4-room indoor house.
+   - **RViz** showing the robot model, coordinate frames, and live red/white laser scan dots from the simulated RPLIDAR C1.
+
+   Leave this terminal running (`Ctrl-C` stops the simulation cleanly).
+
+2. **Start keyboard teleop** in a **second terminal** (in the same `riggu_ws` folder):
+
+   <Tabs>
+     <TabItem label="Terminal CLI">
+       ```bash
+       ./riggu teleop
+       ```
+     </TabItem>
+     <TabItem label="VS Code Task">
+       Press `Ctrl+Shift+P` → **Tasks: Run Task** → **`riggu: teleop (keyboard)`**
+     </TabItem>
+   </Tabs>
+
+3. **Drive riggu around!** Keep the teleop terminal focused while pressing keys:
+
+   | Key | Motion |
+   |---|---|
+   | `i` / `,` | Forward / backward |
+   | `j` / `l` | Turn left / right in place |
+   | `u` / `o` | Curve forward-left / forward-right |
+   | `m` / `.` | Curve backward-left / backward-right |
+   | `k` *(or any other key)* | Immediate stop |
+   | `q` / `z` | Increase / decrease speeds by 10% |
+   | `Ctrl-C` | Quit teleop |
+
+</Steps>
+
+<PhotoSlot
+  title="Gazebo House World + RViz Laser Scan"
+  filename="sim-gazebo-rviz.png"
+  description="Side-by-side screenshot showing riggu in Gazebo's 4-room house on the left and RViz displaying the robot model + /scan points on the right."
+/>
+
+---
+
+## Test the Safety Chain
+
+Try driving riggu **straight toward a wall** in Gazebo:
+
+- As you get close, riggu **slows down** and then **refuses to hit the wall** — even while you keep pressing `i`!
+- Try pressing `j` or `l` (turn in place) or `,` (reverse): riggu still lets you **back away or turn cleanly** without getting stuck.
+
+Why? Because your keyboard commands pass through the **exact same safety pipeline** that protects the physical robot:
+
+<SafetyChainDiagram />
+
+- Commands time out after **0.5 seconds** if you release the keys.
+- `twist_mux` guarantees a **gamepad always beats keyboard or Nav2**, and `/estop` overrides everything.
+- `collision_monitor` uses `/scan` to shrink speed or zero forward velocity before impact.
+
+<Aside type="caution" title="Keyboard teleop is simulator-only">
+  `./riggu teleop` intentionally refuses to run outside the `sim` profile. On the physical robot, manual driving always stays on the hardware gamepad with a physical deadman trigger.
+</Aside>
+
+---
+
+## Useful Sim Flags
+
+- **Slow laptop / no GUI needed?** Run headless:
+  ```bash
+  ./riggu sim --headless
+  ```
+- **Skip RViz** (keep Gazebo only):
+  ```bash
+  ./riggu sim --no-rviz
+  ```
+- **Adjust keyboard speed:**
+  ```bash
+  ./riggu teleop --speed 0.3 --turn 1.0
+  ```
+
+---
+
+**Next up:** [Mapping & Navigation →](../mapping-and-navigation/)

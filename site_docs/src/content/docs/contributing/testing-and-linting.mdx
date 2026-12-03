@@ -1,0 +1,85 @@
+---
+title: Testing & Linting
+description: How to run unit tests, config tests, mock-launch tests, headless Gazebo smoke tests, linters, and full local CI in riggu_ws.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+`riggu_ws` has a fast, multi-layered test suite so you can catch mistakes in seconds on your laptop — long before deploying to the Raspberry Pi 5.
+
+## Quick Command Summary
+
+| Command | What It Runs | Typical Runtime |
+|---|---|---|
+| `./riggu lint` | `ruff`, `shellcheck`, `xmllint`, `yamllint` + `colcon` ament linters on touched packages | ~5–10 s |
+| `./riggu lint --fix` | Auto-formats Python (`ruff`) and fixes auto-fixable lint issues | ~3 s |
+| `./riggu test` | Builds and runs all unit, geometry, config, and mock-launch tests | ~20–40 s |
+| `./riggu test riggu_exploration` | Builds and tests a single package | ~5–10 s |
+| `./riggu test --sim` | Runs the full headless Gazebo Harmonic end-to-end smoke test | ~45–90 s |
+| `./riggu ci` | Replicates the entire GitHub Actions `ci.yml` inside a fresh headless container | ~2–3 min |
+
+## What Each Test Layer Checks
+
+### 1. Code & Config Linters (`./riggu lint`)
+
+Lint configs live in the repo root (`ruff.toml`, `.yamllint`):
+
+- **`ruff`** — Python style, imports, bugbears, and formatting across ROS nodes and `scripts/riggu_cli/`.
+- **`shellcheck`** — Static analysis on all Bash scripts under `scripts/`.
+- **`yamllint`** — Catches bad indentation, duplicate keys, and trailing whitespace in ROS parameter YAML files.
+- **`xmllint`** — Validates URDF/xacro XML syntax and `package.xml` manifests.
+- **`ament_lint`** — ROS 2 copyright headers, C++ `cpplint`/`uncrustify`, and package metadata (`colcon test -L linter`).
+
+Install the git pre-commit hook so staged files are linted automatically before every commit:
+
+```bash
+./riggu hooks install
+```
+
+### 2. Fast Unit & Geometry Tests (`./riggu test`)
+
+These run completely without Gazebo or hardware:
+
+- **`riggu_description`** — Expands `riggu.urdf.xacro` across all modes (`real`, `sim`, `mock`) and checks physical geometry invariants (wheels touch `z = 0`, chassis clears ground, caster fits, sensors don't overlap).
+- **`riggu_exploration`** — GoogleTest suite for ROS-free `frontier_core` (wavefront distances, `max_cost` blocking, escape from inflated cells, scoring, hysteresis, bounds polygons, blacklisting).
+- **`riggu_bringup` & `riggu_teleop`** — Pure Python math tests (`test_calibrate_wheels.py`, `test_odom_check.py`), YAML config validation, and `mode:=mock` launch integration tests.
+- **`scripts/riggu_cli`** — `pytest` unit tests covering context detection and CLI command assembly:
+  ```bash
+  python3 -m pytest scripts/riggu_cli/tests
+  ```
+
+### 3. Headless Gazebo Smoke Test (`./riggu test --sim`)
+
+When you pass `--sim`, `./riggu test` sets `RIGGU_SIM_TEST=1` and runs `riggu_gazebo`'s integration test headlessly (no GUI window needed):
+
+1. Spawns riggu in Gazebo Harmonic (`mode:=sim`).
+2. Waits for `/scan`, `/joint_states`, `/imu`, `/odometry/filtered`, and the full REP-105 TF tree (`odom → base_footprint → base_link → laser`).
+3. Sends velocity commands and verifies the robot actually moves and stops cleanly.
+
+<Aside type="tip" title="Run ./riggu ci before big PRs">
+  Because `./riggu ci` spins up a **fresh, clean container** (just like GitHub Actions), it catches subtle "worked on my machine because of an old file in `build/`" issues before you push.
+</Aside>
+
+## Raw `colcon` Equivalents (Inside the Container)
+
+If you are already inside `./riggu shell` and prefer raw ROS 2 commands:
+
+<Tabs>
+  <TabItem label="Unit & Lint Tests">
+    ```bash
+    colcon build --symlink-install
+    colcon test
+    colcon test-result --verbose
+    ```
+  </TabItem>
+  <TabItem label="Single Package + GTest Output">
+    ```bash
+    colcon test --packages-select riggu_exploration --event-handlers console_direct+
+    ```
+  </TabItem>
+  <TabItem label="Headless Gazebo Smoke Test">
+    ```bash
+    RIGGU_SIM_TEST=1 colcon test --packages-select riggu_gazebo --event-handlers console_direct+
+    ```
+  </TabItem>
+</Tabs>

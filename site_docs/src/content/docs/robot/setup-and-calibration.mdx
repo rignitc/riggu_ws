@@ -1,0 +1,94 @@
+---
+title: Pi Setup & Sensor Calibration
+description: Provisioning a fresh Raspberry Pi 5 for riggu, calibrating wheel radius and track width, verifying odometry with odom_check, and checking IMU and lidar axes.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Use this guide when setting up a fresh Raspberry Pi 5 SD card, after swapping tires/motors, or after remounting the DriveLink board or RPLIDAR C1.
+
+## Provisioning a Fresh Raspberry Pi 5
+
+Start with **Ubuntu 24.04 Server (64-bit arm64)** flashed to the Pi 5 with user `riggu`, SSH enabled, and Wi-Fi configured.
+
+<Steps>
+1. Clone `riggu_ws` on the Pi:
+   ```bash
+   git clone https://github.com/taruntom1/riggu_ws.git ~/riggu_ws
+   cd ~/riggu_ws
+   ```
+2. Run the idempotent robot setup script (installs ROS 2 Jazzy `ros-base`, DriveLink apt packages & `/etc/drivelink/agent.json`, udev rules, Bluetooth/joystick support, `chrony`, Linux groups, and enables `rmw-zenohd` & `drivelink-agent`):
+   ```bash
+   ./scripts/setup_local.sh --profile robot
+   ```
+3. Join the dedicated RIG Tailscale tailnet as `tag:robot` (requires the tailnet admin to click the interactive login URL):
+   ```bash
+   sudo ./scripts/setup_tailscale.sh
+   ```
+4. Build the workspace (skips `riggu_gazebo`) and enable `riggu-base.service`:
+   ```bash
+   ./scripts/deploy.sh --no-pull
+   sudo systemctl enable --now riggu-base.service
+   ```
+5. Reboot once so group memberships (`dialout`, `drivelink`, `input`, `bluetooth`) and udev rules take full effect.
+</Steps>
+
+<Aside type="caution" title="DriveLink credentials stay local">
+  `/etc/drivelink/token` and `/etc/drivelink/agent.json` stay strictly on the Pi — never commit tokens or serial keys to git.
+</Aside>
+
+## Calibrating Wheel Radius & Track Width
+
+Accurate wheel odometry is the foundation of crisp SLAM maps and smooth Nav2 tracking. **Always calibrate `wheel.radius` first, then `wheel.separation`**, because angular error depends on both!
+
+### Step 1: Calibrate `wheel.radius` (Straight Run)
+
+<Steps>
+1. Put two pieces of painter's tape on a flat lab floor exactly **`2.0 m`** apart (measure with a tape measure).
+2. Line riggu's front bumper edge directly up with the starting tape mark.
+3. Run the calibration script on the Pi (or from your laptop with `env.sh remote`):
+   ```bash
+   ros2 run riggu_bringup calibrate_wheels straight 2.0
+   ```
+4. Press **`Enter`** to record starting wheel encoder angles.
+5. Arm riggu (`LB + Start`), slowly drive straight until the front bumper reaches the `2.0 m` tape mark, and stop cleanly.
+6. Press **`Enter`**. The script prints your current error percentage and the corrected **`wheel.radius`** value.
+7. Update `wheel.radius` in `src/riggu_description/config/robot.yaml` (set `source: calibrated` and note the date), rebuild/deploy, and restart `riggu-base`.
+</Steps>
+
+### Step 2: Calibrate `wheel.separation` (10 In-Place Spins)
+
+<Steps>
+1. Place riggu over a piece of tape on the floor and mark a clear reference line aligned with its front bumper.
+2. Start the turn calibration for **10 full rotations** (averaging over 10 spins shrinks human eyeballing error by 10×):
+   ```bash
+   ros2 run riggu_bringup calibrate_wheels turns 10
+   ```
+3. Press **`Enter`**, spin riggu gently in place for exactly 10 full turns until the bumper lines back up with the floor mark, then press **`Enter`**.
+4. Update `wheel.separation` in `src/riggu_description/config/robot.yaml`, rebuild/deploy, and restart `riggu-base`.
+</Steps>
+
+## Verifying Odometry & Measuring `imu.gyro_z_scale`
+
+`odom_check` simultaneously compares raw wheel `/odom`, fused `/odometry/filtered`, and `/imu` over any closed loop (a floor square or `N` full in-place spins):
+
+```bash
+ros2 run riggu_bringup odom_check
+```
+
+1. Press **`Enter`** at a marked spot on the floor.
+2. Drive a closed loop (e.g., a `2 m × 2 m` square, or `5` full turns in place) and return accurately to the exact starting mark and heading.
+3. Press **`Enter`**. Look at three outputs:
+   - **Position & yaw residual**: On a well-calibrated riggu, straight error is `< 1%` and turn error is `< 0.5%`.
+   - **Max IMU-minus-wheel yaw gap**: Large gaps on straight runs confirm floor/motor magnetic disturbance (why `use_imu_orientation:=false` is default).
+   - **Implied `gyro_z_scale`**: After `N` exact turns in place, `odom_check` integrates raw `/imu` yaw rate and prints the exact ratio to put in `robot.yaml` → `imu.gyro_z_scale` (currently `1.032`).
+
+## Verifying Sensor Axes & BNO055 Calibration
+
+Whenever the lidar or DriveLink board is physically moved or re-mounted:
+
+- **RPLIDAR C1 yaw check**: Stand `1 m` directly in front of riggu and view `/scan` in RViz2. Your legs must appear directly on the **red `+X` axis** (`lidar.yaw: 0.0`).
+- **BNO055 tilt & turn check**:
+  - Rotating riggu **counter-clockwise** (left, viewed from above) must produce **positive** `angular_velocity.z` on `/imu/corrected` (REP-103 right-hand rule).
+  - BNO055 internal calibration status (gyro/accel/mag `0–3`) can be checked and saved to NVRAM through the DriveLink agent UI (`http://<pi-tailscale-host>:47620`).
+- **Remember**: `src/riggu_bringup/systemd/riggu-base.service` reads `/etc/default/riggu-base` (`RIGGU_BRINGUP_ARGS`) if you ever need temporary boot flags such as `imu:=false` during hardware bench testing.

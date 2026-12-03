@@ -1,0 +1,191 @@
+/* RIG / riggu Starlight theme — crisp cyan/teal robotics palette */
+:root {
+  --sl-color-accent-low: #082f49;
+  --sl-color-accent: #0ea5e9;
+  --sl-color-accent-high: #bae6fd;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #eef2f6;
+  --sl-color-gray-2: #c5ced8;
+  --sl-color-gray-3: #8c98a8;
+  --sl-color-gray-4: #525e6f;
+  --sl-color-gray-5: #303947;
+  --sl-color-gray-6: #1e2530;
+  --sl-color-black: #12171f;
+
+  /* Custom SVG diagram tokens (Dark Mode) */
+  --dg-canvas: #131922;
+  --dg-grid: #1d2633;
+  --dg-border: #2a3647;
+  --dg-text: #f1f5f9;
+  --dg-muted: #94a3b8;
+  --dg-wire: #64748b;
+  --dg-pill-bg: #1e293b;
+  --dg-pill-border: #334155;
+  --dg-pill-text: #cbd5e1;
+
+  --dg-cyan-bg: #0c2538;
+  --dg-cyan-stroke: #38bdf8;
+  --dg-cyan-text: #bae6fd;
+
+  --dg-emerald-bg: #0b2922;
+  --dg-emerald-stroke: #34d399;
+  --dg-emerald-text: #a7f3d0;
+
+  --dg-violet-bg: #1e1838;
+  --dg-violet-stroke: #a78bfa;
+  --dg-violet-text: #ddd6fe;
+
+  --dg-amber-bg: #2e200b;
+  --dg-amber-stroke: #fbbf24;
+  --dg-amber-text: #fde68a;
+
+  --dg-rose-bg: #31121c;
+  --dg-rose-stroke: #fb7185;
+  --dg-rose-text: #fecdd3;
+
+  --dg-slate-bg: #182231;
+  --dg-slate-stroke: #60a5fa;
+  --dg-slate-text: #bfdbfe;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #e0f2fe;
+  --sl-color-accent: #0284c7;
+  --sl-color-accent-high: #075985;
+  --sl-color-white: #12171f;
+  --sl-color-gray-1: #1e2530;
+  --sl-color-gray-2: #303947;
+  --sl-color-gray-3: #525e6f;
+  --sl-color-gray-4: #8c98a8;
+  --sl-color-gray-5: #cbd5e1;
+  --sl-color-gray-6: #f1f5f9;
+  --sl-color-gray-7: #f8fafc;
+  --sl-color-black: #ffffff;
+
+  /* Custom SVG diagram tokens (Light Mode) */
+  --dg-canvas: #f8fafc;
+  --dg-grid: #e2e8f0;
+  --dg-border: #cbd5e1;
+  --dg-text: #0f172a;
+  --dg-muted: #475569;
+  --dg-wire: #64748b;
+  --dg-pill-bg: #ffffff;
+  --dg-pill-border: #cbd5e1;
+  --dg-pill-text: #334155;
+
+  --dg-cyan-bg: #e0f2fe;
+  --dg-cyan-stroke: #0284c7;
+  --dg-cyan-text: #075985;
+
+  --dg-emerald-bg: #d1fae5;
+  --dg-emerald-stroke: #059669;
+  --dg-emerald-text: #065f46;
+
+  --dg-violet-bg: #ede9fe;
+  --dg-violet-stroke: #7c3aed;
+  --dg-violet-text: #5b21b6;
+
+  --dg-amber-bg: #fef3c7;
+  --dg-amber-stroke: #d97706;
+  --dg-amber-text: #92400e;
+
+  --dg-rose-bg: #ffe4e6;
+  --dg-rose-stroke: #e11d48;
+  --dg-rose-text: #9f1239;
+
+  --dg-slate-bg: #dbeafe;
+  --dg-slate-stroke: #2563eb;
+  --dg-slate-text: #1e40af;
+}
+
+/* Custom SVG Diagram wrapper & typography */
+.riggu-diagram {
+  margin: 1.5rem 0;
+  padding: 0.75rem;
+  border-radius: 0.9rem;
+  background: var(--dg-canvas);
+  border: 1px solid var(--dg-border);
+  overflow-x: auto;
+}
+
+.riggu-diagram svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--sl-font, system-ui, -apple-system, sans-serif);
+}
+
+.riggu-diagram .dg-mono {
+  font-family: var(--sl-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.riggu-diagram__caption {
+  margin: 0.65rem 0.25rem 0.15rem;
+  font-size: 0.82rem;
+  color: var(--dg-muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.riggu-diagram__legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.78rem;
+}
+
+.riggu-diagram__dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.riggu-diagram__dot::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  display: inline-block;
+  background: var(--dot-color, var(--dg-cyan-stroke));
+}
+
+/* Styled placeholder for future real photos and RViz/Gazebo screenshots */
+.riggu-photo-slot {
+  margin: 1.5rem 0;
+  padding: 1.5rem;
+  border: 2px dashed var(--sl-color-accent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--sl-color-accent-low) 35%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.riggu-photo-slot__header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  color: var(--sl-color-accent-high);
+  font-size: 0.95rem;
+}
+
+.riggu-photo-slot__desc {
+  margin: 0;
+  color: var(--sl-color-gray-2);
+  font-size: 0.9rem;
+}
+
+.riggu-photo-slot__path {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--sl-color-gray-3);
+}
+
+/* Subtle polish for splash hero image */
+.hero img {
+  border-radius: 1rem;
+}

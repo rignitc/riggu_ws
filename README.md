@@ -20,7 +20,9 @@ ROS 2 Jazzy workspace for **riggu**, a differential-drive robot:
 | Navigation | Nav2 (Smac 2D planner, MPPI controller), with collision monitor and waypoint following |
 | Manual control | USB or Bluetooth gamepad on the Pi through `twist_mux`, with deadman, latching e-stop and pad arming |
 
-New contributor: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Progress: [docs/STATUS.md](docs/STATUS.md). Plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Tuning: [docs/TUNING.md](docs/TUNING.md). Troubleshooting: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+**Complete Documentation & Beginner Guide (GitHub Pages):** [taruntom1.github.io/riggu_ws](https://taruntom1.github.io/riggu_ws/)
+
+Quick local docs: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/STATUS.md](docs/STATUS.md) · [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) · [docs/TUNING.md](docs/TUNING.md) · [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Layout
 | Path | Contents |

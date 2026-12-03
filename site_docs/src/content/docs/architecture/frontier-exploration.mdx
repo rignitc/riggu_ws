@@ -1,0 +1,88 @@
+---
+title: Autonomous Frontier Exploration
+description: How riggu_exploration finds reachable frontiers with a single Dijkstra wavefront, handles riggu's front-axle geometry, blacklists stuck goals, returns home, and saves the map.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import ExplorerStateMachineDiagram from '../../../components/diagrams/ExplorerStateMachineDiagram.astro';
+
+When you run `./riggu explore` and trigger `explore start` (or hold **`LB + Y`** on the gamepad), riggu maps an unknown building completely on its own — no human driving, no clicking waypoints in RViz.
+
+Instead of pulling in an unmaintained third-party exploration package, `riggu_exploration` is our own clean **C++17** package built around two layers:
+
+1. **`frontier_core`** — a pure, **ROS-free C++ library** implementing frontier detection, costmap wavefront traversal, scoring, bounds checks, and blacklisting. Because it has zero ROS dependencies, it runs in milliseconds under **GoogleTest** (`colcon test`) with deterministic grid unit tests.
+2. **`explorer` node** — a thin ROS 2 wrapper that listens to `/map` and `/global_costmap/costmap_raw`, talks to Nav2's `NavigateToPose` action server, monitors armed state, publishes RViz markers, and saves the map at the end.
+
+## Explorer State Machine
+
+<ExplorerStateMachineDiagram />
+
+Current state is published as a latched (`transient_local`) string on `/explorer/state`:
+
+- **`idle`** — Ready and waiting. When started (`~/start` service or `LB + Y` held 1 s), it verifies `diff_drive_controller` is **active (armed)** (`require_armed: true`) and records the robot's current `(x, y, yaw)` as the **start pose**.
+- **`exploring`** — Every `replan_period` (`2.0 s`), runs the frontier wavefront and sends or preempts Nav2 goals. Finishes after `no_frontier_confirmations: 2` consecutive empty replans, or when `time_limit` (`1200 s` = 20 min) expires.
+- **`returning`** — Sends riggu back to the exact start position **and heading** (up to `return_attempts: 3`).
+- **`saving`** — Calls `slam_toolbox` to save both the Nav2 occupancy grid (`.yaml`/`.pgm`) and the serialized pose graph (`.posegraph`/`.data`) to `~/riggu_maps/explore_<YYYYmmdd_HHMMSS>` (never overwrites existing maps).
+- **`done`** — Mission complete.
+
+Disarming the robot (`Back`) or pressing `LB + Y` / calling `~/stop` immediately cancels the active Nav2 goal and returns to `idle`.
+
+## Inside the Wavefront Algorithm (`frontier_core`)
+
+How does riggu decide where to go next? Every `2.0 s`, `frontier_core` executes five fast steps on the latest `/map` and `/global_costmap/costmap_raw`:
+
+### 1. 8-Connected Frontier Detection
+
+A **frontier cell** is any known-free cell in `/map` (occupancy `< 65`) that touches at least one unknown cell (`-1`). Adjacent frontier cells are grouped using **8-connectivity** (including diagonals) into contiguous frontier clusters. Tiny noise clusters shorter than `min_frontier_size` (`0.3 m`, smaller than a doorway) are discarded.
+
+### 2. Single Dijkstra Wavefront Over the Global Costmap
+
+Many naive explorers compute straight-line Euclidean distance to frontiers — which tricks robots into repeatedly chasing a frontier right behind a solid wall!
+
+`riggu_exploration` instead runs a **single Dijkstra wavefront** outward from the robot's current cell across `/global_costmap/costmap_raw`. That one pass gives the **true obstacle-avoiding travel distance** to every reachable cell in the building simultaneously.
+
+- **Inflation cost threshold (`max_cost`)**: Any cell with cost `>= max_cost` blocks the wavefront and cannot be selected as a goal.
+- **Why `max_cost: 0` (auto-computed) is essential on riggu**:
+
+<Aside type="note" title="The front-axle inscribed-radius trap">
+  Because riggu's drive axle is only **7.5 cm** from the front bumper, Nav2's `inscribed_radius` is just `0.075 m` — meaning cost `253` sits way too close to walls for riggu's `0.30 m` rear body to turn safely. Setting `max_cost: 0` tells `explore.launch.py` to compute the exact inflation cost at riggu's **circumscribed radius** (~cost **99** from `robot.yaml` + `nav2_params.yaml`), guaranteeing every chosen goal has room for the full robot to fit and rotate.
+</Aside>
+
+- **Escape from inflated cells (`escape_distance: 0.5 m`)**: If riggu happens to start slightly inside an inflated zone (e.g., parked near a desk), the wavefront is allowed to traverse up to `0.5 m` of high-cost cells to reach clear space before strictly enforcing `max_cost`.
+
+### 3. Safe Goal Snapping & Bounds Filtering
+
+For each frontier cluster, the explorer picks the **nearest-to-robot reachable cell** within `goal_search_radius` (`0.3 m`) of the frontier's midpoint/cells — keeping goals safely out of doorways and walls.
+
+Optional safety fences filter candidates before scoring:
+
+- **`max_radius`** (`--max-radius 3.0`): ignores frontiers further than `R` meters from the start pose.
+- **`bounds_file`**: a YAML polygon (`[[x, y], ...]`) in the `map` frame to fence riggu inside a single room or demo arena.
+
+### 4. Scoring & Anti-Thrashing Hysteresis
+
+Each valid candidate frontier is scored by balancing closeness against how much new area it opens up:
+
+```text
+score = travel_distance - size_weight * frontier_size    (lower is better)
+```
+
+With `size_weight: 0.5`, a wide `2 m` hallway opening looks `1.0 m` "closer" than a narrow `0.3 m` gap.
+
+To prevent the robot from oscillating between two almost-equal rooms, the explorer only **preempts** its current goal if a new frontier beats the current one by at least `switch_margin` (`1.0 m`).
+
+### 5. Stuck Detection & Blacklisting
+
+Real rooms have glass doors, chair legs, and dead ends. If Nav2 aborts a goal — or if riggu fails to close `progress_distance` (`0.1 m`) toward the goal within `progress_timeout` (`30.0 s`) — the explorer adds a `blacklist_radius` (`0.5 m`) exclusion disc around that goal and immediately moves on to the next best frontier.
+
+## Visualizing Frontiers in RViz
+
+Open `exploration.rviz` (or run `./riggu robot rviz --view explore`) to watch the explorer think in real time via `/explorer/markers`:
+
+| Marker Color | Meaning |
+|---|---|
+| **Bright Green** | Active target frontier and goal pose |
+| **Orange / Yellow** | Other valid reachable candidate frontiers |
+| **Grey / Red** | Blacklisted or out-of-bounds areas |
+
+To try it yourself right now in Gazebo, jump back to [Autonomous Exploration in Simulation](../../getting-started/exploration/).

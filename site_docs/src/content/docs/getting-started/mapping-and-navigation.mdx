@@ -1,0 +1,106 @@
+---
+title: Mapping & Navigation
+description: Build a 2D map of the simulated house with slam_toolbox, save it, and send autonomous navigation goals with Nav2.
+---
+
+import { Aside, Steps, Tabs, TabItem, Badge } from '@astrojs/starlight/components';
+import PhotoSlot from '../../../components/PhotoSlot.astro';
+
+<Badge text="Beginner" variant="tip" /> <Badge text="15 min hands-on" variant="note" />
+
+**What you'll do:** Drive riggu through the simulated house to build a 2D occupancy-grid map with **`slam_toolbox`**, save the map, and then launch **Nav2** (AMCL + Smac 2D + MPPI) to navigate autonomously between rooms.
+
+---
+
+## Part 1 — Build a Map with SLAM
+
+Make sure `./riggu sim` is running in Terminal 1.
+
+<Steps>
+
+1. **Start SLAM** in Terminal 2:
+
+   <Tabs>
+     <TabItem label="Terminal CLI">
+       ```bash
+       ./riggu slam
+       ```
+     </TabItem>
+     <TabItem label="VS Code Task">
+       **Tasks: Run Task** → **`riggu: slam`**
+     </TabItem>
+   </Tabs>
+
+   RViz opens with the `mapping.rviz` layout. You will see white (free space), black (walls), and grey (unknown) cells start appearing around riggu.
+
+2. **Drive through every room** in Terminal 3:
+   ```bash
+   ./riggu teleop
+   ```
+   Drive smoothly through doorways and loop back into rooms you already visited — returning to seen areas lets `slam_toolbox` trigger **loop closure** and snap any slight drift back into alignment.
+
+3. **Save your map** in Terminal 4 once the house looks complete:
+   ```bash
+   ./riggu map save myhouse
+   ```
+   This saves two pairs of files into `maps/` (which is git-ignored):
+   - `maps/myhouse.yaml` + `maps/myhouse.pgm` — standard occupancy grid image used by AMCL and Nav2.
+   - `maps/myhouse.posegraph` + `maps/myhouse.data` — `slam_toolbox` pose graph for localization or map continuation.
+
+4. **Stop `slam` and `teleop`** by pressing `Ctrl-C` in Terminals 2 and 3 (keep `./riggu sim` running!).
+
+</Steps>
+
+<PhotoSlot
+  title="SLAM Mapping in RViz"
+  filename="rviz-slam.png"
+  description="RViz mapping.rviz view showing the 4-room house map growing in real time with slam_toolbox and the live laser scan aligned to the walls."
+/>
+
+---
+
+## Part 2 — Navigate Autonomously with Nav2
+
+Now let's localize riggu on the saved map using **AMCL** and let **Nav2** plan and drive paths around obstacles.
+
+<Steps>
+
+1. **Launch Nav2** in Terminal 2 (use your new `myhouse` map, or `house`, the reference map committed in the repo):
+
+   <Tabs>
+     <TabItem label="Terminal CLI">
+       ```bash
+       ./riggu nav --map house
+       ```
+     </TabItem>
+     <TabItem label="VS Code Task">
+       **Tasks: Run Task** → **`riggu: nav`** → pick **`house`** (or `myhouse`)
+     </TabItem>
+   </Tabs>
+
+2. **Tell AMCL where riggu is (*2D Pose Estimate*):**
+   AMCL intentionally starts without assuming the robot's pose.
+   - Click **2D Pose Estimate** in the RViz top toolbar.
+   - Click where riggu is sitting in the house (it spawns near the map origin) and **drag** in the direction the robot is facing.
+   - The laser scan dots should snap right onto the black walls of the map, and the colorful **costmap inflation** around walls will appear!
+
+3. **Send a Goal (*Nav2 Goal* / *Goal Pose*):**
+   - Click **Goal Pose** (or **Nav2 Goal**) in the RViz toolbar.
+   - Click inside another room and drag to pick the final heading.
+   - Watch Nav2 plan a global path (**Smac 2D**) and follow it smoothly (**MPPI**) while respecting the velocity smoother and collision monitor!
+
+</Steps>
+
+<PhotoSlot
+  title="Nav2 Autonomous Navigation in RViz"
+  filename="rviz-nav2.png"
+  description="RViz navigation.rviz view showing the global and local costmaps, planned path across rooms, robot footprint, and collision monitor stop/slowdown polygons."
+/>
+
+<Aside type="tip" title="Why did Nav2 wait before becoming active?">
+  The global costmap waits (up to 600 s) for the `map → odom` transform before activating. Until you set **2D Pose Estimate** in RViz, AMCL doesn't publish `map → odom` yet. Once you place the estimate, Nav2 activates immediately!
+</Aside>
+
+---
+
+**Want riggu to map the entire house completely by itself?** Check out [Autonomous Exploration →](../exploration/)

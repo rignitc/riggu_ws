@@ -1,0 +1,94 @@
+---
+title: Gamepad Controls & Pairing
+description: Complete button map for riggu's gamepad, USB plug-and-play vs Bluetooth pairing on the Raspberry Pi 5, and how to remap any new controller.
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import GamepadMapDiagram from '../../../components/diagrams/GamepadMapDiagram.astro';
+
+The gamepad connects directly to the **Raspberry Pi 5** (`/dev/input/js0`) so manual driving, e-stop, arming, and exploration toggles work even with zero Wi-Fi or laptop connected.
+
+## Control Map
+
+<GamepadMapDiagram />
+
+| Control | Index (`joy_generic.yaml`) | Action |
+|---|---|---|
+| **Hold `LB` + Left Stick** | `button 4`, `axes 1, 0` | Normal driving (`0.2 m/s`, `1.0 rad/s`). Release `LB` to stop. |
+| **Hold `RB` + Left Stick** | `button 5`, `axes 1, 0` | Turbo driving (`0.5 m/s`, `2.0 rad/s`). Release `RB` to stop. |
+| **Hold `LB + Start` (1 s)** | `buttons [4, 7]` | **Arm motors** (activates `diff_drive_controller`; auto-recovers DriveLink if needed). |
+| **Tap `Back / Select`** | `button 6` | **Disarm motors** immediately (also cancels exploration). |
+| **Tap `B`** | `button 1` | **Toggle latching `/estop`** (priority `255` lock; overrides everything). |
+| **Hold `LB + Y` (1 s)** | `buttons [4, 3]` | **Start / Stop autonomous exploration** (only works while armed). |
+
+<Aside type="tip" title="PlayStation-shaped USB pad">
+  RIG's primary USB gamepad looks like a PlayStation controller (`L1/R1/Select/Start/Circle/Triangle`) but enumerates in Linux via the `xpad` driver as a **Microsoft Xbox 360 pad (`045e:028e`)**: `L1 = LB`, `R1 = RB`, `Circle = B`, `Triangle = Y`.
+</Aside>
+
+## Connecting a Gamepad to the Pi
+
+<Tabs>
+  <TabItem label="USB Gamepad (Recommended)">
+    Plug the USB dongle or cable into any USB port on the Raspberry Pi 5. Linux creates `/dev/input/js0` automatically, and `joy_node` (already running inside `riggu-base.service`) picks it up immediately.
+
+    Verify over SSH:
+
+    ```bash
+    ls -l /dev/input/js0
+    ```
+  </TabItem>
+  <TabItem label="Bluetooth Gamepad">
+    Pair a Bluetooth controller once from SSH on the Pi so it reconnects automatically on future boots:
+
+    <Steps>
+    1. Ensure `/etc/bluetooth/input.conf` allows classic HID gamepads (already configured by `setup_local.sh --profile robot`):
+       ```ini
+       ClassicBondedOnly=false
+       ```
+       If you changed it, restart Bluetooth: `sudo systemctl restart bluetooth`.
+    2. Put your controller into Bluetooth pairing mode, then open `bluetoothctl` on the Pi:
+       ```bash
+       bluetoothctl
+       ```
+    3. Scan, pair, trust, and connect using the controller's MAC address (`XX:XX:XX:XX:XX:XX`):
+       ```text
+       power on
+       scan on
+       # wait until your gamepad appears, then:
+       pair XX:XX:XX:XX:XX:XX
+       trust XX:XX:XX:XX:XX:XX
+       connect XX:XX:XX:XX:XX:XX
+       scan off
+       quit
+       ```
+    4. Verify `/dev/input/js0` exists and `/joy` publishes when you move the left stick:
+       ```bash
+       ros2 topic echo /joy --once
+       ```
+    </Steps>
+  </TabItem>
+</Tabs>
+
+## Remapping a Different Gamepad
+
+Not every Bluetooth or third-party gamepad puts `LB` on button `4` or `B` on button `1`. Every button and axis index lives in one config file — **zero code changes required**:
+
+```text
+src/riggu_teleop/config/joy_generic.yaml
+```
+
+<Steps>
+1. Connect the new gamepad to the Pi (or your dev laptop in sim) and watch raw indices live:
+   ```bash
+   ros2 topic echo /joy
+   ```
+2. Press each button one at a time and note which index in `buttons: [...]` flips from `0` to `1`:
+   - `enable_button` (`LB` deadman)
+   - `enable_turbo_button` (`RB` turbo)
+   - `stop_latch.button` (`B` e-stop)
+   - `arm_switch.arm_buttons` (`[LB, Start]`)
+   - `arm_switch.disarm_button` (`Back / Select`)
+   - `explorer.toggle_buttons` (`[LB, Y]`)
+3. Move the left stick **up** (should be positive on `axis_linear.x`) and **left** (should be positive on `axis_angular.yaw`).
+4. Update `src/riggu_teleop/config/joy_generic.yaml`, test with **wheels off the ground**, and open a PR if the club switches standard pads.
+</Steps>

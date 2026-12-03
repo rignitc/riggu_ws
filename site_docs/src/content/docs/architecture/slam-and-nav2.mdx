@@ -1,0 +1,93 @@
+---
+title: SLAM & Nav2 Navigation Stack
+description: How slam_toolbox, AMCL, Smac 2D, MPPI, costmaps, and velocity_smoother are configured in riggu_navigation — plus the Raspberry Pi 5 performance tuning lessons.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+`riggu_navigation` handles two distinct jobs — **building a map (SLAM)** and **driving autonomously to goals (Nav2)** — using standard upstream ROS 2 Jazzy packages tuned specifically for riggu's asymmetric front-axle geometry and the Raspberry Pi 5's quad-core CPU.
+
+## Mapping vs. Localization: Who Owns `map → odom`?
+
+Remember from [Coordinate Frames & TF](../../primer/frames-and-tf/) that `map → odom` corrects slow odometry drift so the robot stays locked to the room. Only **one** node may publish `map → odom` at a time:
+
+<Tabs>
+  <TabItem label="Mapping Mode (slam_toolbox)">
+    Launched by `slam.launch.py` (or `navigation.launch.py slam:=true`).
+
+    - Runs **online async SLAM** (`src/riggu_navigation/config/slam_toolbox.yaml`) with the Ceres solver at **5 cm** map resolution.
+    - Updates the map every `2.0 s` after `0.5 m` travel or `0.5 rad` rotation, and runs **loop closure** up to `3.0 m` search radius to snap crooked hallways straight when riggu revisits an area.
+    - `enable_interactive_mode: false` — disables RViz pose-graph drag handles to save Pi CPU.
+    - Saving with `scripts/save_map.sh` (or `./riggu map save`) writes **both** a Nav2 occupancy grid (`.yaml` + `.pgm`) **and** a `slam_toolbox` serialized pose graph (`.posegraph` + `.data`) so maps can later be resumed or extended.
+  </TabItem>
+  <TabItem label="Localization Mode (AMCL)">
+    Launched by `localization.launch.py` (or `navigation.launch.py map:=/path/to/map.yaml`).
+
+    - `map_server` serves the saved `.yaml`/`.pgm` map on `/map` (`transient_local` QoS).
+    - `amcl` runs a **particle filter** (500–2,000 particles, `DifferentialMotionModel`) matching 60 beams per RPLIDAR C1 scan against the map.
+    - `set_initial_pose: false` — AMCL intentionally waits for you to click **2D Pose Estimate** in RViz rather than guessing `(0, 0)` and driving into a wall if you started somewhere else.
+    - Because `map → odom` does not exist until you set that initial pose, `global_costmap` sets `initial_transform_timeout: 600.0` (10 minutes) instead of Nav2's 60 s default so bringup never aborts while you open RViz.
+  </TabItem>
+</Tabs>
+
+## Inside `nav2_params.yaml`
+
+All Nav2 parameters live in `src/riggu_navigation/config/nav2_params.yaml`. Notice at the top of the file that physical limits (`vx_max`, `wz_max`, accelerations), the robot footprint, and lidar `min/max` ranges are **injected by the launch files from `robot.yaml`** rather than duplicated.
+
+### Costmaps & Asymmetric Footprint Inflation
+
+Nav2 maintains two 2D grids at `5 cm` resolution:
+
+| Costmap | Frame | Size | Layers | Role |
+|---|---|---|---|---|
+| **Local Costmap** | `odom` | `3 m × 3 m` rolling window (5 Hz) | `obstacle_layer` (`/scan`) + `inflation_layer` | Fast obstacle avoidance for MPPI |
+| **Global Costmap** | `map` | Full map (1 Hz) | `static_layer` (`/map`) + `obstacle_layer` + `inflation_layer` | Long-range route planning & frontier checks |
+
+Key settings:
+
+- **`inf_is_valid: true`** on `/scan`: Both the RPLIDAR C1 and Gazebo report "nothing within 12 m" as `inf`. Enabling this lets Nav2 raytrace through open doorways and **clear** ghost obstacles left by people who walked past.
+- **`inflation_radius: 0.55 m`, `cost_scaling_factor: 4.0`**: Large enough to exceed riggu's circumscribed radius (~`0.31 m`) while decaying steeply enough that `0.9 m` doors stay low-cost down the center.
+
+### Global Planner: Smac Planner 2D
+
+`planner_server` runs `nav2_smac_planner::SmacPlanner2D`:
+
+- `allow_unknown: true` so `slam:=true` and autonomous exploration can plan into unmapped cells.
+- `cost_travel_multiplier: 2.0` encourages paths to hug the center of hallways and doorways instead of grazing wall corners.
+- `tolerance: 0.25 m` allows planning to the nearest free cell if a user clicks slightly inside an inflated zone.
+
+### Local Controller: MPPI (`DiffDrive`)
+
+`controller_server` runs `nav2_mppi_controller::MPPIController` at **20 Hz** — sampling **1,000** candidate trajectories over **40** time steps (`model_dt: 0.05 s` → a **2-second** lookahead horizon):
+
+- **`consider_footprint: true`** on `CostCritic`: Crucial for riggu! Because the drive axle is near the **front** (`axle_from_front: 0.075 m`), turning in place swings the rear corners much wider than the front. Checking the full rectangular footprint prevents tail-swipes against door frames.
+- **`vx_min: -0.25 m/s`** with `PreferForwardCritic` (`weight: 5.0`): Allows short reversing maneuvers to unstick from dead ends while strongly preferring forward driving.
+- **`visualize: false`**: Publishing 1,000 trajectory markers over Wi-Fi saturates bandwidth and burns Pi CPU — turn it on only temporarily when debugging controller behavior.
+
+### Velocity Smoother & Nav2 Output Chain
+
+Nav2's `controller_server` and `behavior_server` (spin, backup, wait, drive-on-heading) publish raw commands to `/cmd_vel_nav_raw`. `velocity_smoother` (20 Hz, `OPEN_LOOP`) enforces `robot.yaml`'s acceleration limits and publishes smooth `TwistStamped` messages to `/cmd_vel_nav`, which then enter `twist_mux` (priority 10) and `collision_monitor`.
+
+## Raspberry Pi 5 Engineering Lessons
+
+Running full ROS 2 + SLAM + Nav2 MPPI + `rmw_zenoh` on a Raspberry Pi 5 exposed three real-world bottlenecks that we solved cleanly in `riggu_ws`:
+
+1. **Lifecycle Bonds Turned Off (~30% Idle CPU Saved)**  
+   Nav2's default `lifecycle_manager` exchanges `/bond` heartbeats with every node. Over `rmw_zenoh` on the Pi 5, bond traffic burned ~30% CPU even when stationary — and a single CPU spike could trip a bond timeout and tear down `collision_monitor` or Nav2. Setting `bond_heartbeat_period: 0.0` / `bond_timeout: 0.0` dropped idle Pi CPU to **~18% under AMCL** and **~22% under SLAM**. Safety is preserved because `diff_drive_controller` times out to zero in `0.5 s` if `collision_monitor` ever stops publishing.
+2. **BT Action Server Timeout Raised (`20 ms` → `200 ms`)**  
+   Nav2's default `default_server_timeout: 20` ms in `bt_navigator` caused intermittent `"Timed out ... acknowledge goal request for compute_path_to_pose"` aborts under Pi load. Raising it to `200 ms` eliminated spurious aborts completely.
+3. **Real-Time Scheduling for `ros2_control` (`LimitRTPRIO=99`)**  
+   In `src/riggu_bringup/systemd/riggu-base.service`, `LimitRTPRIO=99` grants `controller_manager` `SCHED_FIFO` priority 50. Even when SLAM loop-closure or MPPI spikes all four cores, the 50 Hz wheel control loop never misses a beat.
+
+<Aside type="caution" title="Never add a /** block to nav2_params.yaml">
+  ROS 2's `rcl` parameter parser applies YAML sections in order of first appearance. Adding a wildcard `/**` section to `nav2_params.yaml` overrides launch-time substitutions like `map_server.yaml_filename` and `robot.yaml` limits. Keep node sections explicit!
+</Aside>
+
+## Waypoint Tours (`waypoints.py`)
+
+To run repeatable multi-room patrols (useful for testing localization drift or club demos), `riggu_navigation` includes `waypoints.py` and an example route in `src/riggu_navigation/config/waypoints_house.yaml`:
+
+```bash
+# In sim or on the robot (while Nav2 + localization are running)
+ros2 run riggu_navigation waypoints src/riggu_navigation/config/waypoints_house.yaml --loop
+```

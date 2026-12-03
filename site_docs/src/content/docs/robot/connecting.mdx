@@ -1,0 +1,110 @@
+---
+title: Connecting to the Real Robot
+description: How to connect your laptop to riggu over Tailscale (the default), how to fall back to a Windows mobile hotspot without internet, and how to keep clocks synced.
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Because college Wi-Fi networks block peer-to-peer mDNS and random UDP ports, riggu uses **Tailscale** as its primary link — plus an **offline hotspot fallback** for demos or rooms with no internet.
+
+## Option A: Tailscale (Default — Anywhere with Internet)
+
+riggu lives on a **dedicated Tailscale tailnet** tagged `tag:robot`. Club maintainers share the robot node one-way to your personal Tailscale account — meaning:
+
+- **Your laptop can connect to the Pi** on only three allowed ports (`config/tailscale/riggu-policy.hujson`):
+  - **TCP `22`** — SSH (`./riggu robot ssh`, `deploy`, `logs`)
+  - **TCP `7447`** — `rmw_zenohd` router (ROS 2 topics, RViz2, CLI)
+  - **TCP `47620`** — DriveLink agent web/API diagnostics
+- **The Pi cannot connect back to your laptop**, keeping every member's personal laptop isolated and safe.
+
+<Aside type="caution" title="Never commit tailnet names or auth keys">
+  `riggu_ws` is a public GitHub repository. Keep the robot's Tailscale hostname strictly inside your local `~/.ssh/config` — never put tailnet DNS names, account emails, or auth keys into commits, issues, or docs.
+</Aside>
+
+### Onboarding Your Laptop (One-Time)
+
+<Steps>
+1. **Ask a RIG maintainer** to share the `riggu` node to your Tailscale account, and accept the share invite in the Tailscale admin console.
+2. **Install Tailscale** on your laptop (Windows host if using WSL2, or native Ubuntu) and sign in.
+3. **Map `riggu.local` in `~/.ssh/config`** (inside WSL2 or Ubuntu) so `./riggu robot ...` knows where to connect:
+   ```ssh-config
+   Host riggu.local
+     HostName <riggu-tailscale-ip-or-magicdns-name>
+     User riggu
+     ServerAliveInterval 15
+   ```
+4. **Copy your SSH public key** to the Pi (ask a maintainer for the lab password once, or have them add your key):
+   ```bash
+   ssh-copy-id riggu.local
+   ```
+5. **Verify the connection** with `./riggu doctor`:
+   ```bash
+   ./riggu doctor
+   ```
+   You should see green checks for SSH reachability and the Zenoh router on port `7447`.
+</Steps>
+
+## Option B: Offline Hotspot Fallback (No Internet)
+
+No internet in a demo hall? Turn on your **Windows Mobile Hotspot** (or a portable router), let the Pi connect to that Wi-Fi network, and use the offline alias `riggu-local`.
+
+<Tabs>
+  <TabItem label="Windows + WSL2 (Port Proxy)">
+    WSL2 in mirrored networking mode cannot always route directly into the Windows Mobile Hotspot subnet. We provide a one-command PowerShell helper to bridge it cleanly:
+
+    <Steps>
+    1. Open **PowerShell as Administrator** on Windows and run:
+       ```powershell
+       .\scripts\windows\riggu_portproxy.ps1
+       ```
+       It resolves `riggu.local` on Windows and forwards three loopback ports into WSL2:
+       - `127.0.0.1:2222` → Pi `:22` (SSH)
+       - `127.0.0.1:17447` → Pi `:7447` (Zenoh ROS 2)
+       - `127.0.0.1:47620` → Pi `:47620` (DriveLink agent)
+    2. Add the offline alias to `~/.ssh/config` in WSL2:
+       ```ssh-config
+       Host riggu-local
+         HostName 127.0.0.1
+         Port 2222
+         User riggu
+       ```
+    3. Use `RIGGU_HOST=riggu-local` or pass `--offline` to RViz:
+       ```bash
+       ssh riggu-local
+       ./riggu robot rviz --offline
+       ```
+       Or manually source the remote ROS profile pointing at the forwarded Zenoh port:
+       ```bash
+       RIGGU_ZENOH_ENDPOINT=tcp/127.0.0.1:17447 source scripts/env.sh remote
+       ```
+    </Steps>
+
+    <Aside type="note">
+      If the Pi gets a new hotspot IP later, simply re-run `riggu_portproxy.ps1` as Administrator. Pass `-Remove` when you want to clean up the portproxy rules.
+    </Aside>
+  </TabItem>
+  <TabItem label="Native Ubuntu Linux">
+    On native Ubuntu connected to the same hotspot or local router, mDNS resolves `riggu.local` directly on the LAN:
+
+    ```bash
+    RIGGU_HOST=riggu.local RIGGU_ZENOH_ENDPOINT=tcp/riggu.local:7447 source scripts/env.sh remote
+    ```
+  </TabItem>
+</Tabs>
+
+## Clock Synchronization (Critical for RViz & TF!)
+
+ROS 2's TF tree compares message timestamps against your laptop's wall clock. If your laptop's clock differs from the Pi's clock by even **0.5 seconds**, RViz2 will spam `Extrapolation Error into the future/past` and refuse to draw the laser scan or costmap!
+
+Check the clock offset from your laptop:
+
+```bash
+date -u && ssh riggu.local date -u
+```
+
+- **On the Pi**: `chrony` keeps time synced automatically when online (`chronyc tracking`).
+- **On Windows/WSL2**: If WSL2's clock drifts after laptop sleep, resync Windows time (`w32tm /resync` in Admin PowerShell) or restart WSL (`wsl --shutdown`), or sync inside WSL with `sudo hwclock -s`.
+- **Offline (no internet)**: Set the Pi's clock manually from your laptop over SSH:
+  ```bash
+  ssh riggu.local "sudo date -s '$(date -u --iso-8601=seconds)'"
+  ```

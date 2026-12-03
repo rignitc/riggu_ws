@@ -1,0 +1,126 @@
+---
+title: Daily Robot Operations
+description: Booting riggu, checking status, running RViz, SLAM, Nav2, autonomous exploration, waypoint tours, deploying updates, and shutting down cleanly.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Once riggu is set up and your laptop can reach `riggu.local`, every daily lab task is driven through `./riggu robot ...` from your laptop. You rarely need to manually SSH in and juggle terminal tabs.
+
+## Cold Boot
+
+Power on the battery and Raspberry Pi 5. Within ~30 seconds, systemd automatically starts three services on the Pi:
+
+1. **`rmw-zenohd.service`** — Zenoh router listening on TCP `7447`.
+2. **`drivelink-agent.service`** — USB bridge to the DriveLink ESP32-S3 board (`:47620`).
+3. **`riggu-base.service`** — Launches `riggu_bringup/bringup.launch.py mode:=real` (**disarmed**), RPLIDAR C1, EKF, `collision_monitor`, `twist_mux`, and gamepad nodes.
+
+Check that everything booted cleanly from your laptop:
+
+```bash
+./riggu robot status
+```
+
+## Watching riggu Live in RViz2
+
+Open RViz2 on your laptop connected directly to the Pi's Zenoh router:
+
+```bash
+./riggu robot rviz            # Tailscale (default)
+./riggu robot rviz --offline  # Offline Windows hotspot port-proxy
+```
+
+You should see the robot model, live red RPLIDAR C1 laser scan, and TF frames immediately.
+
+## Common Lab Workflows
+
+All high-level stacks (`slam`, `nav`, `explore`) prompt for `y/N` confirmation and run inside a persistent **`tmux` session (`riggu-launch`)** on the Pi (logged to `/tmp/riggu-launch.log`). Even if your laptop disconnects, the Pi keeps running cleanly.
+
+### 1. Manual Mapping (SLAM)
+
+<Steps>
+1. Start `slam_toolbox` on the Pi:
+   ```bash
+   ./riggu robot slam
+   ```
+2. Open RViz2 on your laptop (`./riggu robot rviz`) and switch to the mapping view if desired.
+3. Arm riggu with the gamepad (**hold `LB + Start` for 1 s**), then drive slowly around the lab holding `LB`. Loop back to your starting room so `slam_toolbox` closes the loop.
+4. Save the map (writes both `.yaml/.pgm` and `.posegraph/.data` on the Pi under `~/riggu_maps/`):
+   ```bash
+   ./riggu robot map save rig_lab
+   ```
+5. Optionally pull the saved map down to your laptop's `maps/` folder (useful for inspecting or running sim/tests):
+   ```bash
+   ./riggu robot map fetch rig_lab
+   ```
+6. Stop the SLAM stack when done:
+   ```bash
+   ./riggu robot stop
+   ```
+</Steps>
+
+### 2. Autonomous Navigation on a Saved Map
+
+<Steps>
+1. List maps available on the Pi:
+   ```bash
+   ./riggu robot map list
+   ```
+2. Start AMCL + Nav2 with your chosen map:
+   ```bash
+   ./riggu robot nav --map rig_lab
+   ```
+3. Open RViz2 (`./riggu robot rviz`), click **2D Pose Estimate**, and drag an arrow where riggu is physically sitting on the floor until the red lidar scan lines up with the black walls.
+4. Arm riggu on the gamepad (**hold `LB + Start` for 1 s**), keep the gamepad in hand, and click **Nav2 Goal** in RViz2!
+</Steps>
+
+### 3. Autonomous Frontier Exploration
+
+<Steps>
+1. Launch SLAM + Nav2 + `riggu_exploration` (starts safely in `idle` — does not move yet):
+   ```bash
+   ./riggu robot explore --max-radius 4.0
+   ```
+2. Arm riggu with **`LB + Start` (1 s)**, then hold **`LB + Y` (1 s)** on the gamepad to begin exploring.
+3. When all reachable frontiers are mapped (or time expires), riggu returns to its start pose and auto-saves the map to `~/riggu_maps/explore_<timestamp>`.
+4. Hold **`LB + Y` (1 s)** again, tap **`B`** (e-stop), or tap **`Back`** (disarm) at any moment to pause or abort.
+</Steps>
+
+### 4. Running a Waypoint Patrol
+
+While `./riggu robot nav --map <name>` is active and localized, run a repeatable waypoint tour (see `src/riggu_navigation/config/waypoints_house.yaml` for the YAML format):
+
+```bash
+# On the Pi (via ./riggu robot ssh, after sourcing scripts/env.sh robot):
+ros2 run riggu_navigation waypoints ~/riggu_maps/<tour>.yaml --loop
+```
+
+## Inspecting Logs & Deploying Code
+
+| Task | Command |
+|---|---|
+| Stream live `riggu-base` logs | `./riggu robot logs -f` |
+| Stream the active `slam`/`nav`/`explore` launch log | `./riggu robot logs -f --launch` |
+| Attach interactively to the Pi's `tmux` launch session | `./riggu robot attach` *(detach with `Ctrl-b d`)* |
+| Stop the active `slam`/`nav`/`explore` session | `./riggu robot stop` |
+| Pull latest code, rebuild on Pi, and restart `riggu-base` | `./riggu robot deploy` |
+| Restart `riggu-base.service` without rebuilding | `./riggu robot restart` |
+| Open an interactive SSH shell on the Pi | `./riggu robot ssh` |
+
+<Aside type="note" title="Clean deploys only">
+  `./riggu robot deploy` refuses to run if the Pi's `~/riggu_ws` checkout has uncommitted local edits (`git pull --ff-only`). Commit and push your changes on a branch from your laptop, merge via PR, then deploy cleanly.
+</Aside>
+
+## Clean Shutdown
+
+**Never yank the Pi 5's power cable while Ubuntu is running** — sudden power loss corrupts SD cards and saved maps.
+
+<Steps>
+1. Tap **`Back`** on the gamepad to disarm the motors.
+2. Stop any running autonomy stack (`./riggu robot stop`).
+3. Shut down Linux gracefully:
+   ```bash
+   ./riggu robot ssh -- sudo poweroff
+   ```
+4. Wait ~10 seconds until the Pi 5's green activity LED stops blinking, then switch off the battery power.
+</Steps>

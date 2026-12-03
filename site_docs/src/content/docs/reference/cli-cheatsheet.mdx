@@ -1,0 +1,83 @@
+---
+title: CLI Cheatsheet (./riggu)
+description: Complete command reference for the ./riggu wrapper CLI and how it auto-detects host, container, native, and robot contexts.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`./riggu` is the single entry point for building, simulating, testing, linting, contributing, and operating the real robot. Run `./riggu` with no arguments for a quick summary, or `./riggu <cmd> --help` for every flag.
+
+<Aside type="tip" title="Drop the ./ prefix inside the container">
+  Sourcing `scripts/env.sh` (automatic in container shells) puts `scripts/` on your `PATH` and enables Bash tab-completion — so you can type `riggu build`, `riggu sim`, etc. from any directory.
+</Aside>
+
+## Context Auto-Detection
+
+`./riggu` checks where you ran it and routes ROS commands automatically (override with `RIGGU_CONTEXT=<mode>`):
+
+| Context | Detected By | How ROS Commands Run |
+|---|---|---|
+| **`host`** | No `/opt/ros/jazzy` (e.g., WSL2 Ubuntu host) | Automatically `docker exec`s into your running dev container (or starts one via `docker_run.sh`) and relays signals. |
+| **`container`** | `RIGGU_CONTAINER=1` or `/.dockerenv` | Directly in the container using Zenoh profile **`sim`**. |
+| **`native`** | `/opt/ros/jazzy` installed on host | Directly on host using Zenoh profile **`sim`** (refuses if another `ROS_DISTRO` is sourced). |
+| **`robot`** | `aarch64` + `riggu-base.service` or `/etc/drivelink` | Directly on the Raspberry Pi 5 using Zenoh profile **`robot`**. |
+
+Host-side commands (`doctor`, `clean`, `hooks`, `new`, `pr`, and `robot ...` except `robot rviz`) always run where you invoked them.
+
+## Setup & Environment
+
+| Command | What It Does |
+|---|---|
+| `./riggu setup` | One-time setup: installs Docker/`gh` (or native Jazzy dev stack), builds image, fetches `riggu.repos` deps, builds workspace, runs `doctor`. |
+| `./riggu deps` | Runs `vcs import` (`riggu.repos` → `src/external/`) and `rosdep install`. |
+| `./riggu doctor [--no-robot]` | Checks Docker, GPU/display, workspace build, `gh` auth, and robot SSH/Zenoh connectivity (prints actionable `fix:` hints). |
+| `./riggu shell` | Drops you into an interactive Bash shell inside the ROS 2 Jazzy dev container. |
+
+## Build, Test & Lint
+
+| Command | What It Does |
+|---|---|
+| `./riggu build [PKG...]` | Builds the workspace (or `--packages-up-to PKG`) against ROS 2 Jazzy only (`--symlink-install`). |
+| `./riggu clean [PKG...]` | Removes `build/`, `install/`, `log/` (for all or specific packages). |
+| `./riggu test [PKG...] [--sim] [--no-build]` | Runs unit, geometry, config, and mock-launch tests. Add `--sim` for the headless Gazebo Harmonic smoke test. |
+| `./riggu lint [--staged\|--all] [--fix]` | Runs `ruff`, `shellcheck`, `xmllint`, `yamllint`, plus `colcon test -L linter` on touched packages. |
+| `./riggu ci [--no-deps] [--no-sim]` | Runs the full `.github/workflows/ci.yml` pipeline locally in a fresh headless container. |
+| `./riggu hooks install\|uninstall` | Installs or removes the pre-commit lint hook. |
+
+## Simulation (Gazebo Harmonic)
+
+| Command | What It Does |
+|---|---|
+| `./riggu sim [--headless] [--no-rviz] [--world W]` | Starts Gazebo Harmonic + `riggu_bringup mode:=sim` + RViz2 (default world: `house`). |
+| `./riggu teleop [--speed S] [--turn T]` | Keyboard teleop publishing to `/cmd_vel_key` (simulator only). |
+| `./riggu slam` | Launches `slam_toolbox` (online async SLAM) against the running sim. |
+| `./riggu map save NAME [--force]` | Saves current map (`.yaml/.pgm` + `.posegraph/.data`) into `maps/`. |
+| `./riggu nav --map NAME\|PATH [--slam]` | Launches Nav2 with AMCL (`--map`) or live SLAM (`--slam`). `--map NAME` searches `maps/` then `riggu_navigation/maps/`. |
+| `./riggu explore [start\|stop] [--max-radius R] [--bounds F] [--name N] [--time-limit S]` | Launches autonomous exploration stack (or calls `start` / `stop` service). Saves maps to `maps/`. |
+| `./riggu rviz [sim\|nav\|slam\|explore\|model]` | Opens RViz2 with one of the preconfigured views. |
+
+## Real Robot (`./riggu robot ...`)
+
+Uses `RIGGU_HOST` (default `riggu.local`) and derives the Zenoh endpoint from `~/.ssh/config`. High-level stacks (`slam`, `nav`, `explore`) prompt for `y/N` confirmation and run inside the Pi's `tmux` session `riggu-launch`.
+
+| Command | What It Does |
+|---|---|
+| `./riggu robot status` | Shows systemd service health, hardware status, and Pi throttled flags. |
+| `./riggu robot rviz [--offline]` | Opens RViz2 on your laptop connected to the Pi's Zenoh router (`--offline` uses `127.0.0.1:17447`). |
+| `./riggu robot slam` | Starts `slam_toolbox` on the Pi. |
+| `./riggu robot nav --map NAME` | Starts AMCL + Nav2 on the Pi using a map in `~/riggu_maps/`. |
+| `./riggu robot explore [--max-radius R] [--bounds F] [--time-limit S]` | Starts SLAM + Nav2 + `riggu_exploration` in `idle` state (arm with `LB+Start`, toggle with `LB+Y`). |
+| `./riggu robot stop` | Cleanly stops the active `slam`/`nav`/`explore` tmux launch on the Pi. |
+| `./riggu robot attach` | Attaches to the Pi's `riggu-launch` tmux session (`Ctrl-b d` to detach). |
+| `./riggu robot logs [-f] [--launch]` | Streams `riggu-base.service` logs (or `--launch` for `/tmp/riggu-launch.log`). |
+| `./riggu robot map list\|save\|fetch` | Lists maps on the Pi, saves a live SLAM map on the Pi, or fetches a map into laptop `maps/`. |
+| `./riggu robot deploy` | Runs `scripts/deploy.sh --remote` (git pull `--ff-only`, rosdep, `colcon build --packages-skip riggu_gazebo`, restart `riggu-base`). |
+| `./riggu robot restart` | Restarts `riggu-base.service` on the Pi without rebuilding. |
+| `./riggu robot ssh [-- CMD]` | Opens an SSH shell on the Pi (or runs a single remote command). |
+
+## Contributing
+
+| Command | What It Does |
+|---|---|
+| `./riggu new PKG [--python]` | Scaffolds a new ROS 2 package under `src/PKG/` (C++17 by default, or Python with `--python`). |
+| `./riggu pr [--draft] [--no-checks]` | Runs checks, pushes the current branch, and opens a GitHub Pull Request via `gh`. |

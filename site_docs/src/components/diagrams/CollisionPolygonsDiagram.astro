@@ -1,0 +1,111 @@
+---
+// Theme-aware top-down diagram of collision_monitor velocity-binned Stop & Slowdown polygons
+---
+
+<figure class="riggu-diagram not-content">
+  <svg viewBox="0 0 780 320" role="img" aria-label="Top-down view of riggu velocity-binned collision monitor polygons for forward fast travel, in-place turning, and backing away from a wall">
+    <defs>
+      <marker id="cp-arrow-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-cyan-stroke)" />
+      </marker>
+      <marker id="cp-arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-emerald-stroke)" />
+      </marker>
+      <pattern id="cp-dots" width="20" height="20" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
+      </pattern>
+    </defs>
+
+    <rect width="780" height="320" rx="10" fill="url(#cp-dots)" />
+
+    <!-- ===================== PANEL 1: FORWARD FAST (0.5 m/s) ===================== -->
+    <g transform="translate(18, 16)">
+      <rect width="238" height="288" rx="10" fill="var(--dg-canvas)" stroke="var(--dg-border)" stroke-width="1.3" />
+      <text x="119" y="24" text-anchor="middle" fill="var(--dg-text)" font-size="12.5" font-weight="700">1. Forward Fast (0.5 m/s)</text>
+      <text x="119" y="40" text-anchor="middle" fill="var(--dg-muted)" font-size="10.5" class="dg-mono">forward_fast · stop +0.30 m</text>
+
+      <!-- Slowdown polygon (+0.55 m ahead, +0.05 m sides) -->
+      <rect x="44" y="54" width="150" height="206" rx="8" fill="var(--dg-amber-bg)" fill-opacity="0.7" stroke="var(--dg-amber-stroke)" stroke-width="1.5" stroke-dasharray="5 3" />
+      <text x="119" y="70" text-anchor="middle" fill="var(--dg-amber-text)" font-size="10" font-weight="700">SLOWDOWN (50%) +0.25 m</text>
+
+      <!-- Stop polygon (+0.30 m ahead) -->
+      <rect x="58" y="96" width="122" height="156" rx="7" fill="var(--dg-rose-bg)" fill-opacity="0.82" stroke="var(--dg-rose-stroke)" stroke-width="1.7" />
+      <text x="119" y="114" text-anchor="middle" fill="var(--dg-rose-text)" font-size="10" font-weight="700">STOP +0.30 m</text>
+
+      <!-- Robot chassis (front up, axle toward front) -->
+      <rect x="74" y="164" width="90" height="78" rx="7" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.8" />
+      <!-- Left & right wheels near front -->
+      <rect x="65" y="172" width="10" height="28" rx="3" fill="var(--dg-cyan-stroke)" />
+      <rect x="163" y="172" width="10" height="28" rx="3" fill="var(--dg-cyan-stroke)" />
+      <!-- C1 lidar over axle -->
+      <circle cx="119" cy="186" r="9" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.6" />
+      <text x="119" y="218" text-anchor="middle" fill="var(--dg-text)" font-size="10" font-weight="700">riggu</text>
+      <text x="119" y="232" text-anchor="middle" fill="var(--dg-muted)" font-size="9">front ↑</text>
+
+      <!-- Motion arrow -->
+      <line x1="119" y1="160" x2="119" y2="128" stroke="var(--dg-cyan-stroke)" stroke-width="2.2" marker-end="url(#cp-arrow-cyan)" />
+      <text x="119" y="276" text-anchor="middle" fill="var(--dg-muted)" font-size="10">v·0.35 + v²/2a = 0.30 m</text>
+    </g>
+
+    <!-- ===================== PANEL 2: IN-PLACE TURN ===================== -->
+    <g transform="translate(271, 16)">
+      <rect width="238" height="288" rx="10" fill="var(--dg-canvas)" stroke="var(--dg-border)" stroke-width="1.3" />
+      <text x="119" y="24" text-anchor="middle" fill="var(--dg-text)" font-size="12.5" font-weight="700">2. In-Place Turn (|vx| ≤ 0.02)</text>
+      <text x="119" y="40" text-anchor="middle" fill="var(--dg-muted)" font-size="10.5" class="dg-mono">turn · footprint + 3 cm only</text>
+
+      <!-- Wall ahead (outside turn polygon!) -->
+      <rect x="34" y="62" width="170" height="14" rx="3" fill="var(--dg-pill-bg)" stroke="var(--dg-wire)" stroke-width="1.4" />
+      <text x="119" y="72.5" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5" font-weight="700">WALL / OBSTACLE (15 cm away)</text>
+
+      <!-- Tight Slowdown & Stop polygons (no forward extension) -->
+      <rect x="52" y="138" width="134" height="114" rx="8" fill="var(--dg-amber-bg)" fill-opacity="0.65" stroke="var(--dg-amber-stroke)" stroke-width="1.4" stroke-dasharray="5 3" />
+      <rect x="60" y="148" width="118" height="98" rx="7" fill="var(--dg-rose-bg)" fill-opacity="0.78" stroke="var(--dg-rose-stroke)" stroke-width="1.7" />
+
+      <!-- Robot -->
+      <rect x="74" y="158" width="90" height="78" rx="7" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.8" />
+      <rect x="65" y="166" width="10" height="28" rx="3" fill="var(--dg-cyan-stroke)" />
+      <rect x="163" y="166" width="10" height="28" rx="3" fill="var(--dg-cyan-stroke)" />
+      <circle cx="119" cy="180" r="9" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.6" />
+
+      <!-- Curved rotation arrow -->
+      <path d="M 96 122 A 28 28 0 0 1 142 122" stroke="var(--dg-emerald-stroke)" stroke-width="2.2" fill="none" marker-end="url(#cp-arrow-emerald)" />
+      <text x="119" y="106" text-anchor="middle" fill="var(--dg-emerald-text)" font-size="10.5" font-weight="700">Turn allowed!</text>
+
+      <text x="119" y="276" text-anchor="middle" fill="var(--dg-muted)" font-size="10">Wall outside box → can rotate away</text>
+    </g>
+
+    <!-- ===================== PANEL 3: BACKING AWAY ===================== -->
+    <g transform="translate(524, 16)">
+      <rect width="238" height="288" rx="10" fill="var(--dg-canvas)" stroke="var(--dg-border)" stroke-width="1.3" />
+      <text x="119" y="24" text-anchor="middle" fill="var(--dg-text)" font-size="12.5" font-weight="700">3. Backing Away (vx &lt; 0)</text>
+      <text x="119" y="40" text-anchor="middle" fill="var(--dg-muted)" font-size="10.5" class="dg-mono">backward_slow/mid · zone flips rear</text>
+
+      <!-- Wall right in front of bumper -->
+      <rect x="34" y="64" width="170" height="14" rx="3" fill="var(--dg-pill-bg)" stroke="var(--dg-wire)" stroke-width="1.4" />
+      <text x="119" y="74.5" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5" font-weight="700">WALL RIGHT IN FRONT</text>
+
+      <!-- Rearward Slowdown polygon -->
+      <rect x="48" y="88" width="142" height="174" rx="8" fill="var(--dg-amber-bg)" fill-opacity="0.7" stroke="var(--dg-amber-stroke)" stroke-width="1.5" stroke-dasharray="5 3" />
+      <text x="119" y="254" text-anchor="middle" fill="var(--dg-amber-text)" font-size="10" font-weight="700">SLOWDOWN BEHIND</text>
+
+      <!-- Rearward Stop polygon -->
+      <rect x="60" y="92" width="118" height="134" rx="7" fill="var(--dg-rose-bg)" fill-opacity="0.82" stroke="var(--dg-rose-stroke)" stroke-width="1.7" />
+      <text x="119" y="216" text-anchor="middle" fill="var(--dg-rose-text)" font-size="10" font-weight="700">STOP BEHIND</text>
+
+      <!-- Robot -->
+      <rect x="74" y="98" width="90" height="78" rx="7" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.8" />
+      <rect x="65" y="106" width="10" height="28" rx="3" fill="var(--dg-cyan-stroke)" />
+      <rect x="163" y="106" width="10" height="28" rx="3" fill="var(--dg-cyan-stroke)" />
+      <circle cx="119" cy="120" r="9" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.6" />
+
+      <!-- Reverse arrow -->
+      <line x1="119" y1="178" x2="119" y2="202" stroke="var(--dg-emerald-stroke)" stroke-width="2.2" marker-end="url(#cp-arrow-emerald)" />
+
+      <text x="119" y="276" text-anchor="middle" fill="var(--dg-muted)" font-size="10">Front wall ignored → never trapped</text>
+    </g>
+  </svg>
+
+  <figcaption class="riggu-diagram__caption">
+    <span>Velocity-binned polygons grow in the commanded direction of travel. Slow speed (0.15 m/s) uses +0.06 m; mid (0.30 m/s) uses +0.15 m; fast (0.50 m/s) uses +0.30 m.</span>
+  </figcaption>
+</figure>

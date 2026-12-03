@@ -1,0 +1,134 @@
+---
+// Theme-aware hardware & wiring block diagram of riggu (Pi 5, DriveLink ESP32-S3, RPLIDAR C1, BNO055, Gamepad, Power)
+---
+
+<figure class="riggu-diagram not-content">
+  <svg viewBox="0 0 780 350" role="img" aria-label="Hardware block diagram of riggu showing Raspberry Pi 5 connected over USB to DriveLink ESP32-S3 motor board with encoders and BNO055 IMU, RPLIDAR C1 lidar, USB or Bluetooth gamepad, 5V 5A power, and Tailscale Wi-Fi link">
+    <defs>
+      <marker id="hw-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-wire)" />
+      </marker>
+      <marker id="hw-arrow-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-cyan-stroke)" />
+      </marker>
+      <marker id="hw-arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-amber-stroke)" />
+      </marker>
+      <marker id="hw-arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-rose-stroke)" />
+      </marker>
+      <pattern id="hw-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
+      </pattern>
+    </defs>
+
+    <rect width="780" height="350" rx="10" fill="url(#hw-dots)" />
+
+    <text x="20" y="24" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">POWER &amp; OPERATOR</text>
+    <text x="254" y="24" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">ONBOARD COMPUTE</text>
+    <text x="518" y="24" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">SENSORS &amp; ACTUATORS</text>
+
+    <!-- ===================== CONNECTORS ===================== -->
+    <!-- Power -> Pi 5 -->
+    <path d="M 192 78 L 252 78" stroke="var(--dg-rose-stroke)" stroke-width="2" fill="none" marker-end="url(#hw-arrow-rose)" />
+    <!-- Power -> DriveLink (motor rail, routed cleanly along bottom) -->
+    <path d="M 106 112 L 106 312 Q 106 322 116 322 L 584 322 Q 594 322 594 312 L 594 276" stroke="var(--dg-rose-stroke)" stroke-width="1.8" stroke-dasharray="6 3" fill="none" marker-end="url(#hw-arrow-rose)" />
+    <rect x="266" y="308" width="166" height="22" rx="11" fill="var(--dg-rose-bg)" stroke="var(--dg-rose-stroke)" />
+    <text x="349" y="322.5" text-anchor="middle" fill="var(--dg-rose-text)" font-size="9.5" font-weight="600">Motor battery rail (separate)</text>
+
+    <!-- Gamepad -> Pi 5 -->
+    <path d="M 192 174 L 252 174" stroke="var(--dg-cyan-stroke)" stroke-width="1.8" fill="none" marker-end="url(#hw-arrow-cyan)" />
+    <!-- Laptop Wi-Fi/Tailscale <-> Pi 5 -->
+    <path d="M 192 254 L 252 254" stroke="var(--dg-wire)" stroke-width="1.8" stroke-dasharray="4 3" fill="none" marker-end="url(#hw-arrow)" marker-start="url(#hw-arrow)" />
+
+    <!-- Pi 5 -> RPLIDAR C1 -->
+    <path d="M 440 88 L 516 88" stroke="var(--dg-cyan-stroke)" stroke-width="2" fill="none" marker-end="url(#hw-arrow-cyan)" />
+    <!-- Pi 5 <-> DriveLink ESP32-S3 -->
+    <path d="M 440 198 L 516 198" stroke="var(--dg-amber-stroke)" stroke-width="2" fill="none" marker-end="url(#hw-arrow-amber)" marker-start="url(#hw-arrow-amber)" />
+
+    <!-- ===================== COL 1: POWER / OPERATOR / LAPTOP ===================== -->
+    <g transform="translate(20, 44)">
+      <rect width="172" height="68" rx="10" fill="var(--dg-rose-bg)" stroke="var(--dg-rose-stroke)" stroke-width="1.7" />
+      <text x="86" y="25" text-anchor="middle" fill="var(--dg-text)" font-size="12.5" font-weight="700">Battery + 5V / 5A</text>
+      <text x="86" y="43" text-anchor="middle" fill="var(--dg-rose-text)" font-size="10.5">USB-C / 5V rail to Pi 5</text>
+      <text x="86" y="58" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">Avoid undervoltage throttles</text>
+    </g>
+
+    <g transform="translate(20, 140)">
+      <rect width="172" height="68" rx="10" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.6" />
+      <text x="86" y="25" text-anchor="middle" fill="var(--dg-text)" font-size="12.5" font-weight="700">Gamepad</text>
+      <text x="86" y="43" text-anchor="middle" fill="var(--dg-cyan-text)" font-size="10.5" class="dg-mono">/dev/input/js0</text>
+      <text x="86" y="58" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">USB (xpad) or Bluetooth</text>
+    </g>
+
+    <g transform="translate(20, 224)">
+      <rect width="172" height="62" rx="10" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.5" stroke-dasharray="4 3" />
+      <text x="86" y="24" text-anchor="middle" fill="var(--dg-text)" font-size="12" font-weight="700">Laptop (Optional)</text>
+      <text x="86" y="41" text-anchor="middle" fill="var(--dg-slate-text)" font-size="10">RViz · SSH · CLI</text>
+      <text x="86" y="54" text-anchor="middle" fill="var(--dg-muted)" font-size="9" class="dg-mono">Tailscale :22 :7447 :47620</text>
+    </g>
+
+    <!-- ===================== COL 2: RASPBERRY PI 5 ===================== -->
+    <g transform="translate(254, 44)">
+      <rect width="186" height="242" rx="12" fill="var(--dg-violet-bg)" stroke="var(--dg-violet-stroke)" stroke-width="2" />
+      <text x="93" y="28" text-anchor="middle" fill="var(--dg-text)" font-size="14" font-weight="700">Raspberry Pi 5</text>
+      <text x="93" y="46" text-anchor="middle" fill="var(--dg-violet-text)" font-size="10.5">Ubuntu 24.04 · ROS 2 Jazzy</text>
+      <line x1="16" y1="58" x2="170" y2="58" stroke="var(--dg-violet-stroke)" stroke-opacity="0.35" />
+
+      <rect x="14" y="70" width="158" height="36" rx="7" fill="var(--dg-canvas)" stroke="var(--dg-border)" />
+      <text x="93" y="86" text-anchor="middle" fill="var(--dg-text)" font-size="10.5" font-weight="700" class="dg-mono">riggu-base.service</text>
+      <text x="93" y="99" text-anchor="middle" fill="var(--dg-muted)" font-size="9">ros2_control (RT 50) · EKF · safety</text>
+
+      <rect x="14" y="116" width="158" height="36" rx="7" fill="var(--dg-canvas)" stroke="var(--dg-border)" />
+      <text x="93" y="132" text-anchor="middle" fill="var(--dg-text)" font-size="10.5" font-weight="700" class="dg-mono">drivelink-agent</text>
+      <text x="93" y="145" text-anchor="middle" fill="var(--dg-muted)" font-size="9">USB bridge · Web/API :47620</text>
+
+      <rect x="14" y="162" width="158" height="36" rx="7" fill="var(--dg-canvas)" stroke="var(--dg-border)" />
+      <text x="93" y="178" text-anchor="middle" fill="var(--dg-text)" font-size="10.5" font-weight="700" class="dg-mono">rmw-zenohd</text>
+      <text x="93" y="191" text-anchor="middle" fill="var(--dg-muted)" font-size="9">Local + remote router (:7447)</text>
+
+      <rect x="14" y="208" width="158" height="26" rx="7" fill="var(--dg-emerald-bg)" stroke="var(--dg-emerald-stroke)" />
+      <text x="93" y="225" text-anchor="middle" fill="var(--dg-emerald-text)" font-size="9.5" font-weight="600">On-demand: SLAM · Nav2 · Explore</text>
+    </g>
+
+    <!-- USB labels -->
+    <g transform="translate(446, 62)">
+      <rect width="64" height="20" rx="10" fill="var(--dg-pill-bg)" stroke="var(--dg-cyan-stroke)" />
+      <text x="32" y="13.5" text-anchor="middle" fill="var(--dg-cyan-text)" font-size="9" class="dg-mono">USB-UART</text>
+    </g>
+    <g transform="translate(446, 172)">
+      <rect width="64" height="20" rx="10" fill="var(--dg-pill-bg)" stroke="var(--dg-amber-stroke)" />
+      <text x="32" y="13.5" text-anchor="middle" fill="var(--dg-amber-text)" font-size="9" class="dg-mono">USB-C</text>
+    </g>
+
+    <!-- ===================== COL 3: LIDAR & DRIVELINK ===================== -->
+    <g transform="translate(518, 44)">
+      <rect width="242" height="84" rx="10" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.7" />
+      <text x="121" y="24" text-anchor="middle" fill="var(--dg-text)" font-size="13" font-weight="700">RPLIDAR C1</text>
+      <text x="121" y="42" text-anchor="middle" fill="var(--dg-cyan-text)" font-size="10.5" class="dg-mono">/dev/rplidar (CP210x 10c4:ea60)</text>
+      <text x="121" y="59" text-anchor="middle" fill="var(--dg-muted)" font-size="10">10 Hz · 500 beams · 0.05–12 m</text>
+      <text x="121" y="74" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">Centered over front axle (~14 cm high)</text>
+    </g>
+
+    <g transform="translate(518, 146)">
+      <rect width="242" height="128" rx="11" fill="var(--dg-amber-bg)" stroke="var(--dg-amber-stroke)" stroke-width="1.8" />
+      <text x="121" y="25" text-anchor="middle" fill="var(--dg-text)" font-size="13" font-weight="700">DriveLink ESP32-S3</text>
+      <text x="121" y="42" text-anchor="middle" fill="var(--dg-amber-text)" font-size="10" class="dg-mono">/dev/drivelink/&lt;serial&gt; (1a86:55d3)</text>
+      <line x1="14" y1="53" x2="228" y2="53" stroke="var(--dg-amber-stroke)" stroke-opacity="0.35" />
+
+      <rect x="14" y="62" width="102" height="54" rx="7" fill="var(--dg-canvas)" stroke="var(--dg-border)" />
+      <text x="65" y="79" text-anchor="middle" fill="var(--dg-text)" font-size="10.5" font-weight="700">L + R Motors</text>
+      <text x="65" y="94" text-anchor="middle" fill="var(--dg-muted)" font-size="9">Cascade vel PID</text>
+      <text x="65" y="107" text-anchor="middle" fill="var(--dg-muted)" font-size="9">7385 ticks/rev</text>
+
+      <rect x="126" y="62" width="102" height="54" rx="7" fill="var(--dg-canvas)" stroke="var(--dg-border)" />
+      <text x="177" y="79" text-anchor="middle" fill="var(--dg-text)" font-size="10.5" font-weight="700">BNO055 IMU</text>
+      <text x="177" y="94" text-anchor="middle" fill="var(--dg-muted)" font-size="9">Onboard NDOF</text>
+      <text x="177" y="107" text-anchor="middle" fill="var(--dg-muted)" font-size="9">Yawed 180°</text>
+    </g>
+  </svg>
+
+  <figcaption class="riggu-diagram__caption">
+    <span>Everything safety-critical runs locally on the Pi 5 and ESP32-S3. Keep USB cables routed cleanly away from motor power wires to prevent EMI drops.</span>
+  </figcaption>
+</figure>

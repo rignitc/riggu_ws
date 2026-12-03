@@ -1,0 +1,80 @@
+---
+title: riggu — RIG Robotics Guide
+description: Complete ROS 2 Jazzy guide for riggu, the differential-drive autonomous robot built by RIG.
+template: splash
+hero:
+  tagline: The complete ROS 2 Jazzy guide for <strong>riggu</strong> — the differential-drive autonomous robot built by the <strong>RIG</strong> college robotics club. Learn ROS 2, run the simulator, operate the real robot, and ship your first PR.
+  image:
+    file: ../../assets/riggu-hero.svg
+    alt: Top-down technical diagram of riggu showing drive wheels, RPLIDAR C1, BNO055 IMU, Raspberry Pi 5, DriveLink board, and rear ball caster
+  actions:
+    - text: New to ROS? Start the Primer
+      link: /riggu_ws/primer/what-is-ros2/
+      icon: open-book
+      variant: primary
+    - text: Run the Simulator
+      link: /riggu_ws/getting-started/setup/
+      icon: rocket
+      variant: secondary
+    - text: View on GitHub
+      link: https://github.com/taruntom1/riggu_ws
+      icon: external
+      variant: minimal
+---
+
+import { CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
+
+## Choose Your Path
+
+<CardGrid>
+  <LinkCard
+    title="1. ROS 2 & Robotics Primer"
+    description="Never touched ROS 2 before? Learn nodes, topics, TF frames, colcon, and Zenoh using riggu itself as the live example."
+    href="/riggu_ws/primer/what-is-ros2/"
+  />
+  <LinkCard
+    title="2. Getting Started in Simulation"
+    description="Go from a fresh git clone to driving riggu in Gazebo, building a map, navigating with Nav2, and running autonomous exploration."
+    href="/riggu_ws/getting-started/setup/"
+  />
+  <LinkCard
+    title="3. Architecture & Deep Dives"
+    description="Understand robot.yaml, the safety chain, 2D EKF fusion, Nav2 MPPI on Pi 5, and our custom C++17 frontier explorer."
+    href="/riggu_ws/architecture/overview/"
+  />
+  <LinkCard
+    title="4. Hardware & Real Robot Guide"
+    description="Mandatory lab safety rules, Tailscale & hotspot setup, gamepad controls, daily operations, and wheel/IMU calibration."
+    href="/riggu_ws/robot/hardware/"
+  />
+  <LinkCard
+    title="5. Contributing to RIG's riggu"
+    description="Branch/PR workflow, package conventions, testing & linting, plus 5 beginner-friendly club starter projects."
+    href="/riggu_ws/contributing/starter-projects/"
+  />
+  <LinkCard
+    title="6. Reference & Troubleshooting"
+    description="Complete ./riggu CLI cheatsheet, ROS 2 topics/services/TF tables, tuning knobs, troubleshooting guide, and glossary."
+    href="/riggu_ws/reference/cli-cheatsheet/"
+  />
+</CardGrid>
+
+## Meet riggu at a Glance
+
+**riggu** is RIG's indoor autonomous differential-drive robot. Every launch file and configuration is shared between the **Gazebo Harmonic simulator** and the **real Raspberry Pi 5 robot** — so anything you build and test on your laptop translates directly to hardware.
+
+| Subsystem | Hardware / Implementation |
+|---|---|
+| **Compute** | Raspberry Pi 5 (Ubuntu 24.04 Server, arm64) |
+| **Motors, Encoders & IMU** | [DriveLink](https://taruntom1.github.io/drivelink_v2/) ESP32-S3 over USB (`ros2_control`, velocity PID) + BNO055 IMU |
+| **Lidar** | Slamtec RPLIDAR C1 (360°, 10 Hz, 0.05–12 m) |
+| **ROS & Middleware** | ROS 2 **Jazzy** + `rmw_zenoh_cpp` |
+| **State Estimation** | `diff_drive_controller` + `robot_localization` 2D EKF (wheel encoders + gyro) |
+| **Mapping & Navigation** | `slam_toolbox`, Nav2 (AMCL, Smac 2D planner, MPPI controller, collision monitor, waypoints) |
+| **Autonomous Exploration** | Custom C++17 frontier explorer (`riggu_exploration`) |
+| **Manual Control & Safety** | USB/Bluetooth gamepad → `twist_mux` (deadman + latching e-stop) → collision monitor |
+| **Simulator** | Gazebo Harmonic (`gz_ros2_control`), 4-room indoor house world |
+
+<Aside type="tip" title="No hardware required to start">
+  You do <strong>not</strong> need access to the physical robot to learn ROS 2 or contribute to <code>riggu_ws</code>. Everything in Sections 1 and 2 runs on your laptop inside the preconfigured Docker container (Windows WSL2 or Ubuntu).
+</Aside>

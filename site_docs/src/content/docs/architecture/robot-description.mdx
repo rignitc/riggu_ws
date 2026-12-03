@@ -1,0 +1,107 @@
+---
+title: Robot Description & Single Source of Truth
+description: How riggu_description/config/robot.yaml feeds URDF, Gazebo, ros2_control, Nav2, collision_monitor, and exploration without duplicating physical constants.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import SingleSourceDiagram from '../../../components/diagrams/SingleSourceDiagram.astro';
+
+In many student robotics repos, the wheel radius gets typed in five places: the URDF, the controller config, the odometry script, the Nav2 footprint, and the Gazebo plugin. Six months later someone swaps the tires, updates two of those files, and spends a week debugging crooked maps.
+
+In `riggu_ws`, **every physical dimension, mass, sensor pose, and motion limit lives in exactly one file**:
+
+```text
+src/riggu_description/config/robot.yaml
+```
+
+<SingleSourceDiagram />
+
+## Anatomy of `robot.yaml`
+
+Every leaf in `robot.yaml` is not just a bare number — it is a structured `{value, source, note}` object in SI units (meters, kilograms, radians):
+
+```yaml
+wheel:
+  radius:     {value: 0.06374, source: calibrated, note: "2026-11-28 calibrate_wheels straight 2.0"}
+  separation: {value: 0.3853,  source: calibrated, note: "2026-11-28 calibrate_wheels turns 10"}
+
+chassis:
+  length:             {value: 0.300, source: estimate, note: "front edge to rear edge"}
+  width:              {value: 0.340, source: estimate}
+  axle_from_front:    {value: 0.075, source: estimate, note: "axle is toward the front"}
+```
+
+The `source` field tells every contributor how much to trust a value:
+
+| `source` | Meaning |
+|---|---|
+| `calibrated` | Derived from a physical calibration run on riggu (highest trust). |
+| `measured` | Measured directly with a tape measure, calipers, or scale (date in `note`). |
+| `datasheet` | Taken from the manufacturer spec sheet (e.g., RPLIDAR C1, BNO055 noise). |
+| `user` | Described mechanically (e.g., "lidar centered over axle") without calipers. |
+| `old_config` | Carried over from earlier hardware limits (e.g., max velocity `0.5 m/s`). |
+| `estimate` | Educated guess — **a great first contribution is measuring these with a tape measure!** |
+
+### Tape-Measure-Friendly Datums
+
+Most URDF files force you to compute coordinates relative to an invisible floating origin inside the chassis. Instead, `robot.yaml` stores measurements from physical surfaces you can actually hook a tape measure onto while riggu sits on the floor:
+
+- **`floor`** — ground plane (`top_above_floor`, `bottom_above_floor`, `z_above_floor`).
+- **`front edge` / `rear edge`** — outer chassis faces (`axle_from_front`, `caster.from_rear`).
+- **`axle` & `centreline`** — drive-wheel axis and left-right midline (`lidar.x_from_axle`, `imu.x_from_axle`, `imu.y_from_centreline`).
+- **`deck`** — top plate of the chassis (`lidar.base_above_deck`).
+
+`urdf/properties.xacro` converts these human-friendly measurements into exact REP-103 `base_link` coordinates automatically.
+
+## Two Loaders, Zero Duplication
+
+### 1. Xacro / URDF (`urdf/properties.xacro`)
+
+`riggu.urdf.xacro` imports `properties.xacro`, which calls `xacro.load_yaml(...)` on `robot.yaml`. From those values it generates:
+
+- The REP-105 TF chain: `base_footprint` → `base_link` (at wheel-hub height) → `left_wheel`, `right_wheel`, `caster_link`, `laser`, and `imu_link`.
+- Visual and collision geometry plus analytical box/cylinder/sphere inertia tensors.
+- Sensor poses — including the BNO055's 180° yaw (`imu.yaw: 3.14159265`) and position behind and to the left of the axle (`x = -0.155 m, y = +0.100 m`).
+
+### 2. Python Launch Helper (`riggu_description.robot`)
+
+Launch files across `riggu_bringup`, `riggu_navigation`, and `riggu_exploration` import `riggu_description.robot` to compute derived parameters at launch time:
+
+- **Footprint polygon**: bounding box around both the chassis *and* the protruding wheels (`chassis` + `wheel.separation/2 + wheel.width/2`), pushed into Nav2 costmaps and `collision_monitor`.
+- **Circumscribed radius**: exact distance from `base_footprint` (near the front axle!) to the furthest rear corner (~`0.28 m`–`0.31 m` with padding). Used by `riggu_exploration` to compute safe inflation costs.
+- **Controller & planner limits**: `wheel.radius`, `wheel.separation`, `limits.max_linear_velocity` (`0.5 m/s`), `limits.max_angular_velocity` (`2.0 rad/s`), and acceleration limits (`1.0 m/s²`, `3.0 rad/s²`).
+- **Sensor ranges & calibration**: `lidar.range_min` (`0.05 m`), `lidar.range_max` (`12.0 m`), and `imu.gyro_z_scale` (`1.032`).
+
+## Switching Hardware via `mode:=real|sim|mock`
+
+Inside `urdf/ros2_control.xacro`, a single `mode` xacro argument swaps the `<hardware>` plugin block inside `<ros2_control>`:
+
+- **`mode:=real`** → loads DriveLink's `drivelink_ros2_control` hardware interface talking to `/dev/drivelink` over USB, plus the BNO055 IMU state interfaces.
+- **`mode:=sim`** → loads `gz_ros2_control/GazeboSimSystem` and attaches Gazebo Harmonic sensor plugins (GPU ray lidar on `/scan` and IMU plugin with BNO055 datasheet noise on `/imu`).
+- **`mode:=mock`** → loads `mock_components/GenericSystem` so `controller_manager` can run in pure software during fast automated tests.
+
+Everything above `<ros2_control>` — controllers, EKF, `twist_mux`, `collision_monitor`, SLAM, Nav2, and exploration — sees the exact same joint and sensor interfaces regardless of mode.
+
+## A Fun Physics Gotcha: Why Sim Wheels Are Spheres
+
+If you inspect `urdf/wheels.xacro`, you will notice that the **visual** wheels are cylinders, while the **collision** geometry in Gazebo uses **spheres** of radius `wheel.radius`.
+
+<Aside type="note" title="Why spheres instead of cylinders in Gazebo?">
+  In Gazebo Harmonic's default DART physics engine, thin cylinder-on-plane contacts produced subtle contact-patch slip during differential turns, causing the simulated robot to rotate **~7% faster** than kinematic wheel odometry predicted. Switching the wheel collision primitive to a sphere gives a single clean point contact with the floor, bringing simulated straight and turn odometry within sub-percent accuracy.
+</Aside>
+
+## Safely Editing `robot.yaml`
+
+Whenever you measure or recalibrate a physical value on riggu:
+
+<Steps>
+1. Edit the `value`, update `source` (e.g., `measured`), and record the date and method in `note` inside `src/riggu_description/config/robot.yaml`.
+2. Rebuild `riggu_description` (only needed if you don't use `--symlink-install` for config files, though rebuilding ensures everything is fresh):
+   ```bash
+   ./riggu build --packages-select riggu_description
+   ```
+3. Run the package's geometry sanity tests — they verify that the xacro renders cleanly, the chassis clears the floor, the wheels touch `z = 0`, the caster sits properly, and the sensors don't clip:
+   ```bash
+   ./riggu test --packages-select riggu_description
+   ```
+</Steps>

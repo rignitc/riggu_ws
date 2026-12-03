@@ -1,0 +1,116 @@
+---
+title: What is ROS 2?
+description: A beginner-friendly introduction to ROS 2 concepts — nodes, topics, services, actions, parameters, and launch files — explained through riggu.
+---
+
+import { Aside, Card, CardGrid, Steps, Badge } from '@astrojs/starlight/components';
+import RosGraphDiagram from '../../../components/diagrams/RosGraphDiagram.astro';
+
+<Badge text="Beginner" variant="tip" /> <Badge text="15 min read" variant="note" />
+
+**What you'll learn:** What ROS 2 actually does on a robot, and the six building blocks you will see everywhere in `riggu_ws` — **nodes, topics, services, actions, parameters, and launch files**.
+
+---
+
+## Why Use ROS 2 at All?
+
+A mobile robot has to do many things at the same time: read a spinning laser scanner 10 times a second, read wheel encoders and an IMU 50 times a second, fuse them into a position estimate, watch for obstacles, plan a path around furniture, and listen to your gamepad so you can take over at any instant.
+
+Writing all of that as one giant monolithic program would be a nightmare to debug or share across a robotics club. **ROS 2 (Robot Operating System 2)** isn't an operating system like Linux — it is a **middleware and set of conventions** that lets small, independent programs talk to each other reliably over a network.
+
+On **riggu**, we run **ROS 2 Jazzy** (the Long-Term Support release for Ubuntu 24.04).
+
+---
+
+## The Six Building Blocks
+
+Every part of `riggu_ws` is built from six ROS 2 primitives:
+
+<CardGrid>
+  <Card title="1. Nodes" icon="setting">
+    A single-purpose process. For example, <code>sllidar_node</code> only talks to the RPLIDAR C1; <code>ekf_node</code> only fuses sensors; <code>explorer</code> only picks frontiers.
+  </Card>
+  <Card title="2. Topics (Pub / Sub)" icon="rss">
+    Named, continuous data streams. One node <em>publishes</em> messages (e.g. laser scans on <code>/scan</code>); any number of nodes <em>subscribe</em> to them without knowing who sent them.
+  </Card>
+  <Card title="3. Services (Request / Reply)" icon="random">
+    Quick one-shot RPC calls when you want an immediate answer — like toggling autonomous exploration via <code>/explorer/start</code> or latching e-stop via <code>/stop_latch/set</code>.
+  </Card>
+  <Card title="4. Actions (Long-Running Goals)" icon="rocket">
+    For tasks that take seconds or minutes, send feedback, and can be cancelled mid-way — like Nav2's <code>NavigateToPose</code> ("drive to the kitchen and tell me your progress").
+  </Card>
+  <Card title="5. Parameters" icon="sliders">
+    Runtime configuration values stored in YAML files (wheel radius, max speed, inflation radius) so you can tune riggu without recompiling code.
+  </Card>
+  <Card title="6. Launch Files" icon="list-format">
+    Python scripts (<code>*.launch.py</code>) that start dozens of nodes together, load their YAML parameters, and wire up topic remappings with a single command.
+  </Card>
+</CardGrid>
+
+---
+
+## How riggu's Nodes Talk to Each Other
+
+Here is a simplified slice of what runs whenever you drive riggu — in Gazebo **or** on the real Pi 5:
+
+<RosGraphDiagram />
+
+Notice the superpower of topics: `slam_toolbox`, `collision_monitor`, and `diff_drive_controller` **do not know or care** whether `/scan` came from a physical RPLIDAR C1 on the Pi or a GPU ray-tracer inside Gazebo. Because the topic name and message type (`sensor_msgs/msg/LaserScan`) are identical, the entire navigation stack works identically in sim and on hardware.
+
+---
+
+## Real Examples from `riggu_ws`
+
+| Concept | Example on riggu | What it carries / does |
+|---|---|---|
+| **Topic** | `/scan` (`sensor_msgs/msg/LaserScan`) | 360° distance readings from the lidar at 10 Hz |
+| **Topic** | `/odometry/filtered` (`nav_msgs/msg/Odometry`) | Fused 2D position & velocity from the EKF at 30 Hz |
+| **Topic** | `/cmd_vel_safe` (`geometry_msgs/msg/TwistStamped`) | Safe linear (`vx`) & angular (`wz`) velocity sent to the wheels |
+| **Service** | `/explorer/start` (`std_srvs/srv/Trigger`) | Starts autonomous frontier exploration |
+| **Action** | `/navigate_to_pose` (`nav2_msgs/action/NavigateToPose`) | Drives the robot to a target `(x, y, yaw)` with live feedback & cancel |
+| **Parameter** | `limits.max_linear_velocity` in `robot.yaml` | Caps riggu's speed at `0.5 m/s` everywhere at once |
+| **Launch** | `riggu_gazebo/launch/sim.launch.py` | Starts Gazebo, spawns riggu, bridges `/scan` & `/clock`, brings up controllers + EKF + RViz |
+
+---
+
+## Try It Live (5-Minute Terminal Lab)
+
+Once you have completed [Prerequisites & Setup](../../getting-started/setup/), start the simulator in one terminal (`./riggu sim`) and open a container shell in another (`./riggu shell`), then inspect the live ROS 2 graph yourself:
+
+<Steps>
+
+1. **See every running node:**
+   ```bash
+   ros2 node list
+   ```
+
+2. **See every active topic and its message type:**
+   ```bash
+   ros2 topic list -t
+   ```
+
+3. **Measure how fast the lidar is publishing:**
+   ```bash
+   ros2 topic hz /scan
+   ```
+   You should see roughly **10 Hz** (`0.1 s` between scans). Press `Ctrl-C` to stop.
+
+4. **Peek at a single odometry message:**
+   ```bash
+   ros2 topic echo /odometry/filtered --once
+   ```
+
+5. **Inspect who publishes and subscribes to `/cmd_vel_safe`:**
+   ```bash
+   ros2 topic info /cmd_vel_safe --verbose
+   ```
+
+</Steps>
+
+<Aside type="note" title="Want to go even deeper on ROS 2 basics?">
+  This primer focuses on what you need for riggu. For full standalone tutorials, bookmark the official [ROS 2 Jazzy Tutorials](https://docs.ros.org/en/jazzy/Tutorials.html).
+</Aside>
+
+---
+
+**Next up:** [Coordinate Frames & TF →](../frames-and-tf/)

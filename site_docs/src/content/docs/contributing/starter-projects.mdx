@@ -1,0 +1,69 @@
+---
+title: Starter Projects for New RIG Members
+description: Five concrete, high-impact first contributions to riggu_ws — from tape-measuring robot.yaml to building a RIG lab Gazebo world and writing your first ROS 2 node.
+---
+
+import { Aside, Card, CardGrid, Badge } from '@astrojs/starlight/components';
+
+Finished driving riggu in Gazebo and ready to ship your first Pull Request? Here are **five real, high-value starter projects** sized for new RIG club members — ordered from easiest to most ambitious.
+
+<Aside type="tip" title="Claim one in the club chat">
+  Before starting, mention which starter project you are picking up in RIG's club chat so two members don't duplicate the same PR — or pair up with a friend!
+</Aside>
+
+## 1. Measure `source: estimate` Dimensions in `robot.yaml` <Badge text="Beginner" variant="success" />
+
+Open `src/riggu_description/config/robot.yaml` and look for entries still tagged `source: estimate` (chassis length, width, deck height, ground clearance, axle distance from front edge, caster offset, wheel width, and total mass on a kitchen scale).
+
+- **What you'll learn**: How `robot.yaml` drives URDF geometry, RViz visuals, Nav2 footprints, and `riggu_description`'s automated geometry tests.
+- **How to do it**:
+  1. Grab a tape measure, calipers, and a digital scale in the RIG lab.
+  2. Measure each datum described at the top of `robot.yaml` (floor, front/rear edge, axle, centreline, deck).
+  3. Update `value`, change `source: estimate` → `source: measured`, and add today's date in `note`.
+  4. Run `./riggu test riggu_description` and open a PR with `./riggu pr`.
+
+## 2. Capture Photos & Screenshots for This Guide <Badge text="Beginner" variant="success" />
+
+Notice the dashed `<PhotoSlot>` placeholders in this documentation site? Replacing them with crisp real photos and screenshots immediately makes the guide better for every future RIG member!
+
+- **What you'll learn**: Working with `site_docs/` (Astro Starlight), running RViz presets, and Git PRs.
+- **Files needed** in `site_docs/public/images/`:
+  - `sim-gazebo-rviz.png` (Gazebo house + RViz scan side by side)
+  - `rviz-slam.png` (`mapping.rviz` mid-SLAM)
+  - `rviz-nav2.png` (`navigation.rviz` showing global path, costmaps, and collision polygons)
+  - `rviz-explore.png` (`exploration.rviz` showing green/orange/grey frontier markers)
+  - `riggu-real.jpg` & `riggu-top-annotated.jpg` (real photos of riggu in the lab)
+- Replace the matching `<PhotoSlot ... />` tag with a standard Markdown image `![caption](/riggu_ws/images/<file>)` and preview locally!
+
+## 3. Build a Gazebo World of the RIG Lab <Badge text="Intermediate" variant="caution" />
+
+Right now `./riggu sim` defaults to a generic 4-room house (`src/riggu_gazebo/worlds/house.sdf`). Having an approximate digital twin of the actual **RIG lab / corridor** lets members test navigation, doorways, and waypoint tours from home!
+
+- **What you'll learn**: Gazebo Harmonic SDF worlds, obstacles, lighting, and testing `./riggu sim --world <name>`.
+- **How to do it**:
+  1. Measure approximate room dimensions, tables (remember: table legs at `~14 cm` height are what the lidar sees!), and doorways in the RIG lab.
+  2. Create `src/riggu_gazebo/worlds/rig_lab.sdf` modeled after `house.sdf`.
+  3. Test driving, SLAM, and autonomous exploration inside it (`./riggu sim --world rig_lab`).
+
+## 4. Author a Demo Waypoint Tour <Badge text="Intermediate" variant="caution" />
+
+`riggu_navigation` ships with `waypoints.py` and an example route (`src/riggu_navigation/config/waypoints_house.yaml`). Create a smooth multi-point demonstration patrol for a real map of the RIG lab or corridor!
+
+- **What you'll learn**: Reading poses in the `map` frame from RViz2, AMCL localization, and Nav2's `NavigateThroughPoses` / `WaypointFollower` actions.
+- **Bonus**: Test how repeatable 5 consecutive laps are and log any localization drift in your PR description.
+
+## 5. Build a Health & Telemetry Monitor Node <Badge text="Intermediate+" variant="note" />
+
+Scaffold a brand-new Python package (`./riggu new riggu_monitor --python`) that subscribes to key topics and publishes a clean summary (or logs warnings) when anything goes unhealthy:
+
+- **Signals to watch**: `/scan` rate drops below `8 Hz`, `/estop` is latched `true`, `diff_drive_controller` armed vs disarmed state, `/explorer/state`, or Pi CPU temperature / `vcgencmd get_throttled` on hardware.
+- **What you'll learn**: Creating a ROS 2 package from scratch, subscriptions, timers, unit testing pure Python logic with `pytest`, and integrating into the workspace build.
+
+<CardGrid>
+  <Card title="Need help picking?" icon="comment">
+    Read [Making Changes & Creating Packages](../making-changes/) and [Testing & Linting](../testing-and-linting/) before opening your branch.
+  </Card>
+  <Card title="Ready to submit?" icon="rocket">
+    Follow [Git Workflow & Pull Requests](../git-and-prs/) and run `./riggu pr` to open your first PR!
+  </Card>
+</CardGrid>

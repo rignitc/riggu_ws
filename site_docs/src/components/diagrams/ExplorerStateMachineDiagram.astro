@@ -1,0 +1,104 @@
+---
+// Theme-aware diagram: riggu_exploration autonomous frontier explorer state machine
+---
+
+<figure class="riggu-diagram not-content">
+  <svg viewBox="0 0 780 300" role="img" aria-label="Explorer state machine transitioning from idle to exploring, returning, saving, and done, with interrupt paths back to idle on stop or disarm">
+    <defs>
+      <marker id="exp-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-wire)" />
+      </marker>
+      <marker id="exp-arrow-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-cyan-stroke)" />
+      </marker>
+      <marker id="exp-arrow-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-rose-stroke)" />
+      </marker>
+      <pattern id="exp-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
+      </pattern>
+    </defs>
+
+    <rect width="780" height="300" rx="10" fill="url(#exp-dots)" />
+
+    <!-- ===================== TOP REPLAN LOOP ON EXPLORING ===================== -->
+    <path d="M 224 108 C 224 54, 324 54, 324 106" stroke="var(--dg-cyan-stroke)" stroke-width="1.8" fill="none" marker-end="url(#exp-arrow-cyan)" />
+    <rect x="190" y="34" width="168" height="34" rx="8" fill="var(--dg-pill-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.2" />
+    <text x="274" y="49" text-anchor="middle" fill="var(--dg-cyan-text)" font-size="10" font-weight="700">Every 2.0 s replan</text>
+    <text x="274" y="62" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">wavefront · score · blacklist · preempt</text>
+
+    <!-- ===================== FORWARD TRANSITIONS ===================== -->
+    <!-- idle -> exploring -->
+    <line x1="138" y1="146" x2="196" y2="146" stroke="var(--dg-cyan-stroke)" stroke-width="2" marker-end="url(#exp-arrow-cyan)" />
+    <text x="167" y="137" text-anchor="middle" fill="var(--dg-cyan-text)" font-size="9.5" font-weight="700">start /</text>
+    <text x="167" y="162" text-anchor="middle" fill="var(--dg-muted)" font-size="9" class="dg-mono">LB+Y</text>
+
+    <!-- exploring -> returning -->
+    <line x1="350" y1="146" x2="410" y2="146" stroke="var(--dg-wire)" stroke-width="2" marker-end="url(#exp-arrow)" />
+    <text x="380" y="135" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">0 frontiers</text>
+    <text x="380" y="162" text-anchor="middle" fill="var(--dg-muted)" font-size="9">or 20 min</text>
+
+    <!-- returning -> saving -->
+    <line x1="538" y1="146" x2="584" y2="146" stroke="var(--dg-wire)" stroke-width="2" marker-end="url(#exp-arrow)" />
+    <text x="561" y="135" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">home /</text>
+    <text x="561" y="162" text-anchor="middle" fill="var(--dg-muted)" font-size="9">3 tries</text>
+
+    <!-- saving -> done -->
+    <line x1="710" y1="146" x2="736" y2="146" stroke="var(--dg-wire)" stroke-width="1.8" />
+    <path d="M 736 146 Q 746 146 746 156 L 746 218 Q 746 228 736 228 L 712 228" stroke="var(--dg-wire)" stroke-width="1.8" fill="none" marker-end="url(#exp-arrow)" />
+
+    <!-- ===================== INTERRUPT / STOP BUS ===================== -->
+    <path d="M 274 184 L 274 228 Q 274 238 264 238 L 92 238 Q 82 238 82 228 L 82 186" stroke="var(--dg-rose-stroke)" stroke-width="1.7" stroke-dasharray="5 3" fill="none" marker-end="url(#exp-arrow-rose)" />
+    <path d="M 474 184 L 474 228 Q 474 238 464 238 L 264 238" stroke="var(--dg-rose-stroke)" stroke-width="1.7" stroke-dasharray="5 3" fill="none" />
+    <rect x="200" y="250" width="330" height="28" rx="14" fill="var(--dg-rose-bg)" stroke="var(--dg-rose-stroke)" stroke-width="1.3" />
+    <text x="365" y="268" text-anchor="middle" fill="var(--dg-rose-text)" font-size="10.5" font-weight="600">Stop service · LB+Y toggle · Disarm (Back) → cancels Nav2 goal</text>
+
+    <!-- done -> exploring restart hint -->
+    <path d="M 586 228 L 548 228" stroke="var(--dg-muted)" stroke-width="1.4" stroke-dasharray="3 3" fill="none" />
+    <text x="562" y="218" text-anchor="middle" fill="var(--dg-muted)" font-size="9">new start</text>
+
+    <!-- ===================== STATE NODES ===================== -->
+    <!-- idle -->
+    <g transform="translate(24, 108)">
+      <rect width="114" height="76" rx="12" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.8" />
+      <text x="57" y="31" text-anchor="middle" fill="var(--dg-text)" font-size="13.5" font-weight="700" class="dg-mono">idle</text>
+      <text x="57" y="50" text-anchor="middle" fill="var(--dg-slate-text)" font-size="10">Waiting armed</text>
+      <text x="57" y="65" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">records start pose</text>
+    </g>
+
+    <!-- exploring -->
+    <g transform="translate(198, 108)">
+      <rect width="152" height="76" rx="12" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="2" />
+      <text x="76" y="31" text-anchor="middle" fill="var(--dg-text)" font-size="13.5" font-weight="700" class="dg-mono">exploring</text>
+      <text x="76" y="50" text-anchor="middle" fill="var(--dg-cyan-text)" font-size="10">Wavefront → Nav2</text>
+      <text x="76" y="65" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">2× empty confirms end</text>
+    </g>
+
+    <!-- returning -->
+    <g transform="translate(412, 108)">
+      <rect width="126" height="76" rx="12" fill="var(--dg-violet-bg)" stroke="var(--dg-violet-stroke)" stroke-width="1.8" />
+      <text x="63" y="31" text-anchor="middle" fill="var(--dg-text)" font-size="13.5" font-weight="700" class="dg-mono">returning</text>
+      <text x="63" y="50" text-anchor="middle" fill="var(--dg-violet-text)" font-size="10">Back to start pose</text>
+      <text x="63" y="65" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">pos + heading (3×)</text>
+    </g>
+
+    <!-- saving -->
+    <g transform="translate(586, 108)">
+      <rect width="124" height="76" rx="12" fill="var(--dg-amber-bg)" stroke="var(--dg-amber-stroke)" stroke-width="1.8" />
+      <text x="62" y="31" text-anchor="middle" fill="var(--dg-text)" font-size="13.5" font-weight="700" class="dg-mono">saving</text>
+      <text x="62" y="50" text-anchor="middle" fill="var(--dg-amber-text)" font-size="10">Map + pose graph</text>
+      <text x="62" y="65" text-anchor="middle" fill="var(--dg-muted)" font-size="9.5">~/riggu_maps/…</text>
+    </g>
+
+    <!-- done -->
+    <g transform="translate(586, 198)">
+      <rect width="124" height="60" rx="12" fill="var(--dg-emerald-bg)" stroke="var(--dg-emerald-stroke)" stroke-width="2" />
+      <text x="62" y="28" text-anchor="middle" fill="var(--dg-text)" font-size="13.5" font-weight="700" class="dg-mono">done</text>
+      <text x="62" y="46" text-anchor="middle" fill="var(--dg-emerald-text)" font-size="10">Mission complete</text>
+    </g>
+  </svg>
+
+  <figcaption class="riggu-diagram__caption">
+    <span>Current state is published on <code>/explorer/state</code> (latched <code>std_msgs/String</code>). Disarming at any point immediately cancels the active Nav2 goal.</span>
+  </figcaption>
+</figure>

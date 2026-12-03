@@ -1,0 +1,74 @@
+---
+title: Lab Safety Rules
+description: Mandatory safety rules every RIG member must follow before arming or driving the real riggu robot.
+---
+
+import { Aside, Card, CardGrid, Steps } from '@astrojs/starlight/components';
+
+Before you touch the gamepad or run `./riggu robot ...` on real hardware, read this page from top to bottom. riggu is small (~2.5 kg), fast enough (`0.5 m/s`) to knock over lab gear or drive off a table, and relies on both software safeguards and attentive human operators.
+
+<Aside type="danger" title="The Two Unbreakable Rules">
+  1. **Software never arms the motors.** Only a human physically next to the robot holding **`LB + Start` for 1 second** on the gamepad may arm `diff_drive_controller`.
+  2. **Wheels off the ground for every new config.** Whenever you deploy a change to `robot.yaml`, controllers, teleop, collision monitor, or DriveLink settings, prop riggu on a stand/box so both drive wheels spin freely in the air for the first arming and motion test.
+</Aside>
+
+## Know Your Three Instant Stops
+
+Practice hitting all three before you ever drive on the floor:
+
+<CardGrid>
+  <Card title="1. Release LB / RB (Deadman)" icon="warning">
+    During manual driving, simply let go of the bumper (`LB` or `RB`). `teleop_twist_joy` stops publishing immediately and `twist_mux` drops to zero within `0.25 s`.
+  </Card>
+  <Card title="2. Tap B (Latching E-Stop)" icon="error">
+    Locks `/estop` at priority `255` — overrides gamepad, keyboard, **and** Nav2/exploration simultaneously. Tap `B` again only when safe to clear.
+  </Card>
+  <Card title="3. Tap BACK (Disarm Motors)" icon="close">
+    Deactivates `diff_drive_controller` immediately, cancels any active exploration mission, and cuts wheel torque. To move again you must hold `LB + Start` for 1 s.
+  </Card>
+</CardGrid>
+
+<Aside type="tip" title="Always keep the gamepad in hand during autonomy">
+  Even when running Nav2 or autonomous exploration, one operator must hold the connected gamepad within line-of-sight of riggu. Gamepad priority (`100`) overrides Nav2 (`10`), `B` latches e-stop (`255`), and `Back` disarms immediately.
+</Aside>
+
+## Pre-Flight Checklist (Every Lab Session)
+
+<Steps>
+1. **Inspect the robot physically** — Verify battery charge, tight wheel hubs, clear lidar turret (no loose cables hanging across the C1 lens), and secure USB connectors.
+2. **Place riggu on the floor (or on a stand if testing new configs)** — Never arm riggu on a workbench or table!
+3. **Check `riggu-base` and power health** from your laptop:
+   ```bash
+   ./riggu robot status
+   ```
+   Confirm `riggu-base.service`, `rmw-zenohd.service`, and `drivelink-agent.service` are active and `throttled=0x0`.
+4. **Verify gamepad connection & disarm/e-stop** — Confirm `/joy` responds, tap `B` once to verify `/estop` toggles cleanly (then clear it), and confirm the robot starts disarmed.
+5. **Announce "Arming riggu!"** to nearby lab members before holding `LB + Start` for `1 s`.
+</Steps>
+
+## RPLIDAR C1 Blind Spots (What the Robot Cannot See)
+
+`collision_monitor` and Nav2 costmaps are **2D** — they only see obstacles that intersect the RPLIDAR C1's single horizontal laser slice (~**14–15 cm** above the floor).
+
+Watch out for these real-world hazards:
+
+| Hazard | Why the C1 misses it | How to handle it |
+|---|---|---|
+| **Stairs / drops / table edges** | The laser looks straight out, never down! | **Never** run near stairs or on elevated tables; use `bounds_file` or physical barriers. |
+| **Low objects (< 12 cm tall)** | Shoes, power strips, backpack straps, and floor cables pass cleanly under the scan plane. | Clear the floor before autonomous runs. |
+| **Overhanging tables / chairs** | Thin chair legs look tiny; tabletops at 75 cm are completely invisible above the lidar. | Supervise closely around desks and lab benches. |
+| **Glass walls, mirrors & matte-black surfaces** | Laser beams pass through clear glass or get absorbed by very dark surfaces. | Put painter's tape at lidar height (`~14 cm`) across glass doors during demos. |
+
+## Safe Autonomous Exploration on Hardware
+
+When running `./riggu robot explore` in the lab for the first time, **always** fence the mission until you trust the environment:
+
+```bash
+# Limit exploration to a 3.0 m radius around the start pose
+./riggu robot explore --max-radius 3.0
+
+# Or confine riggu inside a custom YAML polygon in the map frame
+./riggu robot explore --bounds path/to/lab_arena.yaml
+```
+
+Remember: `./riggu robot explore` only launches the stack in the `idle` state — riggu will not move until you arm it (`LB + Start`) and hold **`LB + Y` for 1 second** on the gamepad.

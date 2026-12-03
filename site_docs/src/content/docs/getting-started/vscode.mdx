@@ -1,0 +1,73 @@
+---
+title: VS Code & Debugging
+description: Use the committed VS Code tasks, dev container, Python/C++ IntelliSense, and interactive breakpoints for ROS 2 nodes.
+---
+
+import { Aside, Steps, Badge } from '@astrojs/starlight/components';
+
+<Badge text="Beginner" variant="tip" /> <Badge text="10 min hands-on" variant="note" />
+
+**What you'll do:** Open `riggu_ws` in VS Code, run common tasks with one shortcut, optionally reopen inside the Jazzy Dev Container for full ROS auto-complete, and hit a live breakpoint inside a ROS 2 Python node.
+
+---
+
+## Opening the Workspace
+
+1. **Windows users:** Install the **WSL** extension in VS Code, then use `Ctrl+Shift+P` → **WSL: Open Folder in WSL** and select `~/riggu_ws`.
+2. **Ubuntu users:** Open `riggu_ws` directly (`code ~/riggu_ws`).
+3. When VS Code prompts *"Do you want to install the recommended extensions for this repository?"*, click **Install All** (defined in `.vscode/extensions.json`).
+
+---
+
+## Running Tasks (No Commands to Memorize)
+
+Every `./riggu` command has a matching VS Code task in `.vscode/tasks.json`:
+
+- **`Ctrl+Shift+B`** runs the default build task (`riggu: build`).
+- **`Ctrl+Shift+P` → `Tasks: Run Task`** lists every task:
+  - `riggu: sim`, `riggu: teleop (keyboard)`, `riggu: slam`, `riggu: nav`, `riggu: explore`, `riggu: rviz`
+  - `riggu: build`, `riggu: test`, `riggu: lint`, `riggu: ci`
+  - `riggu robot: status`, `riggu robot: logs`, `riggu robot: rviz`, `riggu robot: deploy`, …
+- Tasks that take a package name, map name, or RViz config pop up an **interactive picker** automatically.
+
+---
+
+## Reopening in the Dev Container *(Optional, Great for Coding)*
+
+If you want VS Code's Python & C++ language servers (IntelliSense, go-to-definition, hover docs) to see `/opt/ros/jazzy` headers and ROS Python modules — and to use the built-in debugger:
+
+1. Press `Ctrl+Shift+P` → **Dev Containers: Reopen in Container**.
+2. VS Code attaches to the exact same `riggu_ws:jazzy-dev` Docker image defined in `.devcontainer/devcontainer.json`.
+3. All `riggu` tasks and terminal commands work identically inside the container (and your `~/.ssh` is mounted read-only so `riggu robot ...` works too).
+
+---
+
+## Debugging a ROS 2 Node with Breakpoints
+
+Once inside the **Dev Container**, try stepping through `stop_latch.py` (the node that publishes the 10 Hz `/estop` heartbeat):
+
+<Steps>
+
+1. Open `src/riggu_teleop/riggu_teleop/stop_latch.py` in the editor.
+
+2. Click in the left margin next to a line inside `publish()` to place a **red breakpoint dot**.
+
+3. Open the **Run and Debug** sidebar (`Ctrl+Shift+D`), select **Python: current file as a ROS node**, and press **`F5`**.
+
+4. Execution pauses right on your breakpoint! Hover over variables, inspect the call stack, or step line-by-line with `F10`.
+
+</Steps>
+
+You can also pick **ROS: debug a launch file** in the Run and Debug dropdown to debug an entire `.launch.py` tree.
+
+<Aside type="note" title="Formatting with ruff">
+  Format-on-save is intentionally disabled in `.vscode/settings.json` so it doesn't clash with ROS `ament` linters. Press `Shift+Alt+F` to format a Python file with `ruff`, or run `./riggu lint --fix` from the terminal.
+</Aside>
+
+---
+
+### You've Completed Sections 1 & 2!
+
+You now know how ROS 2 works on riggu, how to launch Gazebo + RViz, drive, map, navigate, explore autonomously, and debug in VS Code.
+
+**Where to go next:** Dive into [Section 3: System Architecture Overview](../../architecture/overview/) to see how every package works under the hood, review [Lab Safety Rules](../../robot/safety/) before operating the real robot, or pick your first PR from [Starter Projects](../../contributing/starter-projects/).

@@ -1,0 +1,81 @@
+---
+title: Tuning Guide
+description: Every tunable parameter in riggu_ws — where it lives, its current value, why it was chosen, and how to re-measure or adjust it safely.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Because `riggu_ws` builds with `--symlink-install`, editing a YAML config file usually takes effect on **relaunch** (`./riggu robot restart` on the Pi) without needing a full rebuild.
+
+<Aside type="caution" title="Change one knob at a time">
+  Whenever you tune physical limits, safety margins, or Nav2 behavior, verify in **Gazebo simulation first** (`./riggu sim`) and test on the real robot with **wheels off the ground** for controller/drive changes.
+</Aside>
+
+## 1. Wheels, Kinematics & Limits
+
+| Knob | File | Current Value | Notes & Re-Calibration |
+|---|---|---|---|
+| `wheel.radius` | `riggu_description/config/robot.yaml` | `0.06374 m` | Calibrated via `ros2 run riggu_bringup calibrate_wheels straight 2.0` (target `< 2%` error). |
+| `wheel.separation` | `riggu_description/config/robot.yaml` | `0.3853 m` | Calibrated via `calibrate_wheels turns 10` *after* calibrating radius. |
+| `limits.max_*` | `riggu_description/config/robot.yaml` | `0.5 m/s`, `2.0 rad/s`, `1.0 m/s²`, `3.0 rad/s²` | Single source feeding `diff_drive_controller`, MPPI, `velocity_smoother`, and `collision_monitor`. |
+| `cmd_vel_timeout` | `riggu_bringup/config/controllers.yaml` | `0.5 s` | Evaluated against twist header timestamp — clocks must be synced! |
+| Encoder counts | DriveLink board NVRAM | `7385` ticks / wheel rev | Configured via `drivelink-cli` (not a ROS param). |
+
+## 2. EKF & IMU
+
+| Knob | File / Launch Arg | Current Value | Notes |
+|---|---|---|---|
+| Heading source | `bringup.launch.py use_imu_orientation:=false\|true` | `false` (gyro-only) | Floor rebar/motor currents pulled BNO055 magnetometer `3–6°` off on straights. |
+| `imu.gyro_z_scale` | `riggu_description/config/robot.yaml` | `1.032` | Applied by `imu_scale` on `mode:=real` (`raw / 1.032`). Re-measure with `N` spins in `odom_check`. |
+| `imu.yaw` | `riggu_description/config/robot.yaml` | `3.14159265` (`π`) | BNO055 chip is mounted yawed `180°` relative to `base_link`. |
+| EKF inputs | `riggu_bringup/config/ekf.yaml` (+ `ekf_gyro_only.yaml`) | `/wheel/twist` (`vx, vy=0, vyaw`), `/imu/corrected` (`vyaw`) | `30 Hz`, `two_d_mode: true`. Launch with `imu:=false` to test wheel-only EKF. |
+
+## 3. Collision Monitor
+
+All polygon points are generated dynamically from `robot.yaml` + `riggu_footprint` in `src/riggu_bringup/config/collision_monitor.yaml`:
+
+| Knob | Current Value | Effect |
+|---|---|---|
+| Speed bins (`linear_min/max`) | `turn` (`±0.02`), `slow` (`0–0.15`), `mid` (`0.15–0.30`), `fast` (`0.30+` m/s) | Each bin extends only in the commanded travel direction. |
+| `riggu_footprint.latency` | `0.35 s` | Stopping distance `v·latency + v²/2a` → `0.06 m` (`0.15 m/s`), `0.15 m` (`0.30 m/s`), `0.30 m` (`0.50 m/s`). Raise if high-speed stops overshoot on hardware. |
+| `riggu_footprint.margin` | `0.03 m` | Safety padding around chassis + wheels; sole check during in-place turns. |
+| `slowdown_ahead` / `slowdown_side` | `0.25 m` / `0.05 m` | Extra zone around Stop where velocity is halved (`slowdown_ratio: 0.5`). |
+| `source_timeout` | `1.0 s` | Stops robot automatically if `/scan` goes stale. |
+
+## 4. Nav2 (MPPI, Costmaps, BT)
+
+Configured in `src/riggu_navigation/config/nav2_params.yaml` (remember: never add a `/**` section here):
+
+| Knob | Current Value | Notes |
+|---|---|---|
+| MPPI batch & horizon | `20 Hz`, `batch_size: 1000`, `time_steps: 40`, `model_dt: 0.05 s` (`2 s` horizon) | Sized for Raspberry Pi 5 CPU. Watch `controller_server` logs for missed-rate warnings if raised. |
+| MPPI critics | `PathAlign: 14`, `Cost: 3.81`, `Goal: 5`, `PreferForward: 5` | Typical cruise is `~0.23 m/s`. For faster cruising, lighten `PathAlign` or extend horizon and re-profile Pi CPU. |
+| `vx_min` | `-0.25 m/s` | Short reversing maneuvers only. |
+| `inflation_radius` & `cost_scaling_factor` | `0.55 m`, `4.0` (both costmaps) | Fits `0.9 m` doorways cleanly. For tighter doors, reduce `inflation_radius` slightly or raise `cost_scaling_factor`. |
+| BT `default_server_timeout` | `200 ms` | Keep `≥ 200 ms` — Nav2's `20 ms` default aborts goals under Pi + Zenoh load. |
+| Lifecycle bonds | Off (`0.0`) | Saves ~30% idle Pi CPU. Do not re-enable without profiling. |
+
+## 5. Autonomous Exploration
+
+Configured in `src/riggu_exploration/config/explorer.yaml`:
+
+| Knob | Current Value | Effect |
+|---|---|---|
+| `min_frontier_size` | `0.3 m` | Raise to ignore narrow chair-leg/scan slivers; lower to finish tiny corners. |
+| `size_weight` | `0.5` | `score = distance - size_weight * size`. Higher prefers big rooms over nearby small edges. |
+| `max_cost` | `0` (auto `~99` at circumscribed radius) | Lower keeps goals further from walls; `253` (Nav2 inscribed) lets goals hug walls where riggu's rear corners clip. |
+| `goal_search_radius` | `0.3 m` | Radius around frontier to pick nearest reachable cell (keep below `inflation_radius`). |
+| `switch_margin` | `1.0 m` | Hysteresis to avoid rapid goal thrashing. Raise if explorer keeps toggling between two rooms. |
+| `blacklist_radius` | `0.5 m` | Exclusion zone around failed/reached goals. Keep modest in small rooms. |
+| `progress_timeout` | `30.0 s` | Aborts & blacklists a goal if distance does not drop by `0.1 m` within this window. |
+| `time_limit` / `return_attempts` | `1200.0 s` / `3` | Returns to start pose after 20 minutes and saves the map. |
+
+## 6. AMCL, SLAM, Pi CPU & Simulation
+
+| Area | Current Value | Notes |
+|---|---|---|
+| **AMCL `alpha1..5`** | `0.2` (defaults) | Lower to `0.05–0.1` if you want tighter reported pose covariance matching calibrated odometry. |
+| **AMCL particles** | `500–2000`, update every `0.25 m` / `0.2 rad` | 60 beams per scan. |
+| **`slam_toolbox`** | `5 cm` resolution, `2.0 s` map update | `enable_interactive_mode: false` to save Pi CPU. |
+| **Pi 5 CPU budget** | Idle: ~18% (AMCL) / ~22% (SLAM); navigating: ~40% (target `< 70%`) | Check with `top` (press `1` for per-core). `riggu-base` requires `LimitRTPRIO=99`; look for `Overrun detected` in `journalctl -u riggu-base`. |
+| **Gazebo physics step** | `5 ms` (`200 Hz` `/clock`) in `house.sdf` | At `1 ms`, every `use_sim_time` node burned ~20% CPU on `/clock`. Keep step a divisor of `10 ms`. |

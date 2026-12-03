@@ -1,0 +1,79 @@
+---
+title: Coordinate Frames & TF
+description: How riggu tracks where its wheels, lidar, IMU, and the room are relative to each other using REP-103 and REP-105 TF trees.
+---
+
+import { Aside, Badge } from '@astrojs/starlight/components';
+import TfTreeDiagram from '../../../components/diagrams/TfTreeDiagram.astro';
+
+<Badge text="Beginner" variant="tip" /> <Badge text="10 min read" variant="note" />
+
+**What you'll learn:** How ROS 2 represents 3D positions and rotations (**TF**), which way X/Y/Z point (**REP-103**), and why riggu has both a `map` frame and an `odom` frame (**REP-105**).
+
+---
+
+## Why Coordinate Frames Matter
+
+Suppose the RPLIDAR C1 detects a chair leg **0.8 m straight ahead** of the lidar. To decide whether riggu's wheels will clip that chair, Nav2 needs to know:
+
+- Where is the lidar mounted relative to the robot's chassis?
+- Where is the robot currently located inside the room?
+
+If every node manually added and rotated `(x, y, yaw)` offsets, bugs would explode. Instead, ROS 2 has **TF2** (Transform Library 2) — a live tree of coordinate frames where every link on the robot and every reference frame in the world is connected by a rigid transform `(x, y, z, roll, pitch, yaw)`.
+
+Any node can ask TF2: *"Express this laser point from `laser` in the `map` frame at timestamp `t`"* — and TF2 walks the tree and does the math automatically.
+
+---
+
+## Which Way Do the Axes Point? (REP-103)
+
+ROS follows the right-hand rule (**REP-103**) everywhere:
+
+| Axis | Direction on riggu | Color in RViz |
+|---|---|---|
+| **+X** | **Forward** (toward the drive-wheel front edge) | Red |
+| **+Y** | **Left** | Green |
+| **+Z** | **Up** (toward the ceiling) | Blue |
+| **+Yaw** | **Counter-clockwise** when viewed from above (turning left) | — |
+
+<Aside type="tip" title="Easy memory trick: RGB = XYZ">
+  In RViz, every frame triad is drawn as **R**ed = **X**, **G**reen = **Y**, **B**lue = **Z**. If the red arrow on `base_link` points in the direction riggu drives forward, your axes are right!
+</Aside>
+
+---
+
+## riggu's TF Tree (REP-105)
+
+Every mobile robot in ROS 2 follows the standard **REP-105** frame hierarchy. Here is riggu's exact TF tree and which node owns each arrow:
+
+<TfTreeDiagram />
+
+### What each frame means
+
+- **`base_link`**: Rigidly attached to the robot at the center of the drive axle. All physical measurements in `src/riggu_description/config/robot.yaml` are expressed relative to `base_link` / datums on the chassis.
+- **`base_footprint`**: Directly below `base_link` on the ground plane (`z = 0`). 2D navigation and costmaps work cleanly in this flat floor plane.
+- **`laser` and `imu_link`**: Fixed transforms defined by our URDF (`robot_state_publisher`). Notice `imu_link` is rotated `π` radians (180°) in yaw because the BNO055 chip on the DriveLink board points backward — TF2 handles that rotation automatically!
+- **`odom`**: Where the robot thinks it is by integrating its **wheel encoders + IMU gyro** (`ekf_node`). It is smooth and continuous — it **never jumps** — which makes it safe for local controllers like MPPI. Over tens of meters, however, tiny wheel slips accumulate into slow drift.
+- **`map`**: The globally consistent room map owned by **`slam_toolbox`** (while mapping) or **AMCL** (while localizing on a saved map). Whenever the lidar recognizes a wall or closes a loop, `map → odom` adjusts to cancel out odometry drift.
+
+<Aside type="caution" title="One owner per transform!">
+  In TF2, every child frame can have **only one parent publisher**. That is why `diff_drive_controller` has `enable_odom_tf: false` on riggu — `ekf_node` is the single owner of `odom → base_footprint`. If two nodes published it simultaneously, riggu's pose would jitter wildly in RViz.
+</Aside>
+
+---
+
+## Inspecting TF Live
+
+With `./riggu sim` running, open `./riggu shell` and try:
+
+```bash
+# Print the live transform from base_link to laser
+ros2 run tf2_ros tf2_echo base_link laser
+
+# Generate a PDF diagram of the entire live TF tree
+ros2 run tf2_tools view_frames
+```
+
+---
+
+**Next up:** [Workspaces, Packages & `colcon` →](../workspace-and-colcon/)

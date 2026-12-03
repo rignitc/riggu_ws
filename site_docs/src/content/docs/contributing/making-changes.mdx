@@ -1,0 +1,65 @@
+---
+title: Making Changes & Creating Packages
+description: Engineering conventions in riggu_ws — parameter-first design, upstream packages over custom code, Python vs C++ guidelines, and scaffolding new packages with ./riggu new.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Before writing new code for riggu, learn the five conventions that keep this codebase clean, reliable, and approachable for future batches of RIG students.
+
+## Five Golden Rules of `riggu_ws`
+
+1. **Upstream packages over custom code.** Never re-implement a wheel controller, EKF, SLAM solver, twist multiplexer, or path planner from scratch if a maintained ROS 2 Jazzy package already does it. Write custom code only for small glue nodes (`wheel_twist`, `imu_scale`, `stop_latch`, `arm_switch`) or focused algorithms with no good upstream fit (`riggu_exploration`).
+2. **Parameters over hard-coded constants.**
+   - Physical dimensions, sensor poses, and speed/accel limits belong in `src/riggu_description/config/robot.yaml`.
+   - Button indices belong in `src/riggu_teleop/config/joy_generic.yaml`.
+   - Tuning knobs belong in package `config/*.yaml` files — never buried as magic numbers inside Python or C++ source files.
+3. **Sim and real share one config.** Never duplicate launch files or YAML files into `*_sim` and `*_real`. Gate hardware differences strictly through `mode:=real|sim|mock` and `use_sim_time`.
+4. **Follow REP-105 & topic conventions.** Every velocity command is a `TwistStamped` flowing through `twist_mux → collision_monitor → diff_drive_controller`. `ekf_node` is the sole owner of `odom → base_footprint`.
+5. **Keep docs in sync.** When you add a parameter, launch arg, or behavior, update that package's `README.md`, `docs/TUNING.md` (if it is a tuning knob), and the relevant page in `site_docs/`.
+
+## Choosing Python vs. C++
+
+| Use **Python** (`ament_python` or `ament_cmake_python`) when… | Use **C++17** (`ament_cmake`) when… |
+|---|---|
+| Writing launch files, CLI helpers, state-machine glue, monitoring/diagnostics, or low-rate nodes (`≤ 30 Hz`). | Writing high-rate loops, heavy costmap/grid algorithms (like `frontier_core`), or real-time hardware interfaces. |
+| Fast iteration and readability for beginners matter most. | Deterministic CPU budget on the Raspberry Pi 5 matters most. |
+
+<Aside type="tip" title="Separate pure logic from ROS plumbing">
+  Notice how `riggu_exploration` puts its algorithm in ROS-free `frontier_core` (tested in milliseconds with GoogleTest) and how `riggu_bringup/scripts/calibrate_wheels.py` puts its math in pure functions (tested with `pytest`). Always separate pure math from `rclpy`/`rclcpp` callbacks so you can unit-test without launching a full robot!
+</Aside>
+
+## Scaffolding a New Package with `./riggu new`
+
+Don't copy-paste an old package by hand and risk missing CMake/package metadata. Use the built-in generator:
+
+```bash
+# Create a C++17 ament_cmake package
+./riggu new riggu_battery
+
+# Create a Python ament_python package
+./riggu new riggu_status --python
+```
+
+`./riggu new` creates the package under `src/<name>/` with a clean `package.xml`, build config (`CMakeLists.txt` or `setup.py`), linter test hooks, and a starter `README.md`.
+
+### Adding an External Source Dependency
+
+If your feature needs an upstream ROS 2 package that isn't published as an `apt` binary in Jazzy:
+
+<Steps>
+1. Add the repository entry (pinned to a commit or branch) to `riggu.repos` in the workspace root.
+2. Fetch it into `src/external/` (git-ignored) and install its rosdep dependencies:
+   ```bash
+   ./riggu deps
+   ```
+3. Rebuild with `./riggu build`.
+</Steps>
+
+## Keeping Hardware Safe During Development
+
+If your PR touches anything in `riggu_description`, `riggu_bringup`, `riggu_teleop`, or `riggu_navigation`:
+
+- Test in **Gazebo simulation first** (`./riggu sim` and `./riggu test --sim`).
+- Remember that `riggu_gazebo` is **skipped on the Pi** — never make a non-sim package depend on `riggu_gazebo`.
+- When deploying to real hardware for the first time, test with **wheels off the ground** (see [Lab Safety Rules](../../robot/safety/)).

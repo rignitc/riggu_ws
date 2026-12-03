@@ -1,0 +1,75 @@
+---
+title: Hardware Overview
+description: Mechanical layout, Raspberry Pi 5 compute, DriveLink ESP32-S3 motor controller, BNO055 IMU, RPLIDAR C1, power budget, and udev device names on riggu.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import HardwareBlockDiagram from '../../../components/diagrams/HardwareBlockDiagram.astro';
+import PhotoSlot from '../../../components/PhotoSlot.astro';
+
+riggu is RIG's custom-built **differential-drive autonomous mobile robot**: two independently driven front wheels, a single rear ball caster, a Raspberry Pi 5 onboard computer, a DriveLink ESP32-S3 motor/IMU board, and a 360° RPLIDAR C1 scanner.
+
+<PhotoSlot
+  title="Photo: Meet the real riggu"
+  filename="riggu-real.jpg"
+  description="Three-quarter view of the assembled riggu robot sitting on the RIG lab floor, showing the front drive wheels, single deck, and RPLIDAR C1 on top."
+/>
+
+## Electronics & Wiring Block Diagram
+
+<HardwareBlockDiagram />
+
+## Component Breakdown
+
+| Subsystem | Hardware | Interface / Linux Device | Key Specs |
+|---|---|---|---|
+| **Onboard Compute** | Raspberry Pi 5 (Ubuntu 24.04 arm64) | Wi-Fi / Tailscale | Runs ROS 2 Jazzy natively; headless |
+| **Motor Controller** | DriveLink ESP32-S3 board | USB-C (CH343 `1a86:55d3`) → `/dev/drivelink/<serial>` | Cascade velocity PID, 200 ms watchdog, agent API on `:47620` |
+| **Drive Motors & Encoders** | 2× geared DC motors + quadrature encoders | Wired to DriveLink | `7385` encoder ticks per wheel rev; front-axle mount |
+| **IMU** | BNO055 (onboard DriveLink PCB) | Via `drivelink_ros2_control` | 9-DOF NDOF fusion, mounted behind & left of axle, yawed `180°` |
+| **2D Lidar** | Slamtec RPLIDAR C1 | USB-UART (CP210x `10c4:ea60`) → `/dev/rplidar` | `10 Hz`, `500` beams (`0.72°`), `0.05–12.0 m` range, `sllidar_ros2` |
+| **Manual Control** | USB or Bluetooth Gamepad | `/dev/input/js0` | PlayStation-shaped USB pad (`xpad` Xbox 360 layout) or BT pad |
+
+## Mechanical Geometry
+
+Key physical facts (all stored in `src/riggu_description/config/robot.yaml`):
+
+- **Front-axle differential drive**: The drive axle sits near the **front** (`axle_from_front ≈ 7.5 cm`), with a single rear ball caster (`caster.from_rear ≈ 4 cm`). Because the pivot center is near the front, the rear tail swings wide during in-place turns — which is why Nav2 MPPI uses `consider_footprint: true` and `riggu_exploration` computes `max_cost` from the circumscribed radius.
+- **Calibrated wheel dimensions**:
+  - Wheel radius: `0.06374 m`
+  - Wheel separation (track width): `0.3853 m`
+- **Single-deck layout**: Chassis deck sits ~`12 cm` above the floor (`3 cm` ground clearance), total mass ~`2.5 kg`.
+- **RPLIDAR C1 placement**: Centered directly over the drive axle (`x = 0, y = 0`) with its optical scan plane sitting roughly **14–15 cm** above the floor.
+- **BNO055 placement**: Mounted on the DriveLink board behind and to the left of the axle (`x = -0.155 m, y = +0.100 m`), rotated `180°` in yaw (`imu.yaw = π`).
+
+<PhotoSlot
+  title="Photo: Annotated Top-Down Deck Layout"
+  filename="riggu-top-annotated.jpg"
+  description="Top-down photo of riggu's deck with callouts labeling the Raspberry Pi 5, DriveLink ESP32-S3 board, BNO055 chip location, RPLIDAR C1, front drive wheels, and rear caster."
+/>
+
+## Stable Linux Device Names (`udev`)
+
+Linux assigns `/dev/ttyUSB0`, `/dev/ttyUSB1`, and `/dev/ttyACM0` in whatever order USB hubs happen to wake up at boot. To keep launch files deterministic:
+
+- **`/dev/rplidar`** is created by `config/udev/99-riggu.rules` matching the RPLIDAR C1's Silicon Labs CP210x bridge (`10c4:ea60`), owned by group `dialout`.
+- **`/dev/drivelink/<serial>`** is created by DriveLink's own udev rules (CH343 `1a86:55d3`), configured in `/etc/drivelink/agent.json`.
+
+Both rules and required Linux groups (`dialout`, `drivelink`, `input`, `bluetooth`) are installed automatically by `scripts/setup_local.sh --profile robot`.
+
+## Power & Cable Routing Tips
+
+<Aside type="caution" title="Pi 5 needs a clean 5 V / 5 A rail">
+  The Raspberry Pi 5 draws heavy peak current while powering both USB peripherals (RPLIDAR C1 + DriveLink) and running SLAM/Nav2 across four cores. Brownouts cause silent CPU throttling or spontaneous USB disconnects.
+</Aside>
+
+Check power health on the Pi at any time via SSH:
+
+```bash
+vcgencmd get_throttled
+```
+
+- **`throttled=0x0`** — Clean power, no undervoltage or thermal throttling since boot.
+- **Anything non-zero** — Check your 5 V regulator/battery charge before running autonomous navigation!
+
+Also keep the **USB data cables** (RPLIDAR C1 and DriveLink) routed neatly away from the high-current **motor leads** to avoid electromagnetic interference (EMI) resetting the USB-serial bridges during hard accelerations.

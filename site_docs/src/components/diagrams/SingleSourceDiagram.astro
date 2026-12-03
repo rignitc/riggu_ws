@@ -1,0 +1,108 @@
+---
+// Theme-aware diagram: robot.yaml as single source of truth across URDF, launch files, and ROS nodes
+---
+
+<figure class="riggu-diagram not-content">
+  <svg viewBox="0 0 780 340" role="img" aria-label="Single source of truth diagram showing robot.yaml feeding properties.xacro for URDF and riggu_description.robot Python helper for controllers, collision monitor, Nav2, SLAM, and exploration">
+    <defs>
+      <marker id="ss-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-wire)" />
+      </marker>
+      <marker id="ss-arrow-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-cyan-stroke)" />
+      </marker>
+      <marker id="ss-arrow-violet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dg-violet-stroke)" />
+      </marker>
+      <pattern id="ss-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1" fill="var(--dg-grid)" />
+      </pattern>
+    </defs>
+
+    <rect width="780" height="340" rx="10" fill="url(#ss-dots)" />
+
+    <text x="20" y="24" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">SINGLE SOURCE OF TRUTH</text>
+    <text x="256" y="24" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">LOADERS</text>
+    <text x="504" y="24" fill="var(--dg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">DOWNSTREAM CONSUMERS</text>
+
+    <!-- ===================== CONNECTORS ===================== -->
+    <!-- robot.yaml -> xacro -->
+    <path d="M 206 146 L 228 146 Q 236 146 236 138 L 236 94 Q 236 86 244 86 L 254 86" stroke="var(--dg-cyan-stroke)" stroke-width="2" fill="none" marker-end="url(#ss-arrow-cyan)" />
+    <!-- robot.yaml -> python helper -->
+    <path d="M 206 184 L 228 184 Q 236 184 236 192 L 236 228 Q 236 236 244 236 L 254 236" stroke="var(--dg-violet-stroke)" stroke-width="2" fill="none" marker-end="url(#ss-arrow-violet)" />
+
+    <!-- xacro -> URDF/Gazebo/RViz -->
+    <path d="M 442 68 L 466 68 Q 474 68 474 62 L 474 58 Q 474 54 482 54 L 502 54" stroke="var(--dg-cyan-stroke)" stroke-width="1.8" fill="none" marker-end="url(#ss-arrow-cyan)" />
+    <path d="M 442 104 L 466 104 Q 474 104 474 110 L 474 112 Q 474 116 482 116 L 502 116" stroke="var(--dg-cyan-stroke)" stroke-width="1.8" fill="none" marker-end="url(#ss-arrow-cyan)" />
+
+    <!-- python helper -> consumers -->
+    <path d="M 442 210 L 466 210 Q 474 210 474 202 L 474 186 Q 474 178 482 178 L 502 178" stroke="var(--dg-violet-stroke)" stroke-width="1.8" fill="none" marker-end="url(#ss-arrow-violet)" />
+    <path d="M 442 238 L 502 238" stroke="var(--dg-violet-stroke)" stroke-width="1.8" fill="none" marker-end="url(#ss-arrow-violet)" />
+    <path d="M 442 266 L 466 266 Q 474 266 474 274 L 474 292 Q 474 300 482 300 L 502 300" stroke="var(--dg-violet-stroke)" stroke-width="1.8" fill="none" marker-end="url(#ss-arrow-violet)" />
+
+    <!-- ===================== COL 1: robot.yaml ===================== -->
+    <g transform="translate(20, 94)">
+      <rect width="186" height="142" rx="12" fill="var(--dg-amber-bg)" stroke="var(--dg-amber-stroke)" stroke-width="2" />
+      <text x="93" y="28" text-anchor="middle" fill="var(--dg-text)" font-size="14" font-weight="700" class="dg-mono">robot.yaml</text>
+      <text x="93" y="47" text-anchor="middle" fill="var(--dg-amber-text)" font-size="10.5" class="dg-mono">riggu_description/config</text>
+      <line x1="16" y1="59" x2="170" y2="59" stroke="var(--dg-amber-stroke)" stroke-opacity="0.35" />
+      <text x="16" y="78" fill="var(--dg-text)" font-size="11" class="dg-mono">• wheel.* <tspan fill="var(--dg-muted)">(calibrated)</tspan></text>
+      <text x="16" y="96" fill="var(--dg-text)" font-size="11" class="dg-mono">• chassis &amp; caster</text>
+      <text x="16" y="114" fill="var(--dg-text)" font-size="11" class="dg-mono">• lidar &amp; imu poses</text>
+      <text x="16" y="132" fill="var(--dg-text)" font-size="11" class="dg-mono">• limits (v, ω, a)</text>
+    </g>
+
+    <!-- ===================== COL 2: LOADERS ===================== -->
+    <g transform="translate(256, 44)">
+      <rect width="186" height="84" rx="11" fill="var(--dg-cyan-bg)" stroke="var(--dg-cyan-stroke)" stroke-width="1.8" />
+      <text x="93" y="27" text-anchor="middle" fill="var(--dg-text)" font-size="12.5" font-weight="700" class="dg-mono">properties.xacro</text>
+      <text x="93" y="46" text-anchor="middle" fill="var(--dg-cyan-text)" font-size="10.5">xacro.load_yaml()</text>
+      <text x="93" y="65" text-anchor="middle" fill="var(--dg-muted)" font-size="10">Derives URDF joints, links,</text>
+      <text x="93" y="77" text-anchor="middle" fill="var(--dg-muted)" font-size="10">inertias &amp; sensor plugins</text>
+    </g>
+
+    <g transform="translate(256, 188)">
+      <rect width="186" height="104" rx="11" fill="var(--dg-violet-bg)" stroke="var(--dg-violet-stroke)" stroke-width="1.8" />
+      <text x="93" y="26" text-anchor="middle" fill="var(--dg-text)" font-size="12" font-weight="700" class="dg-mono">riggu_description.robot</text>
+      <text x="93" y="45" text-anchor="middle" fill="var(--dg-violet-text)" font-size="10.5">Python launch helper</text>
+      <text x="93" y="65" text-anchor="middle" fill="var(--dg-muted)" font-size="10">Computes footprint polygon,</text>
+      <text x="93" y="79" text-anchor="middle" fill="var(--dg-muted)" font-size="10">circumscribed radius, limits,</text>
+      <text x="93" y="93" text-anchor="middle" fill="var(--dg-muted)" font-size="10">&amp; stop-distance bins</text>
+    </g>
+
+    <!-- ===================== COL 3: CONSUMERS ===================== -->
+    <g transform="translate(504, 30)">
+      <rect width="256" height="48" rx="9" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.5" />
+      <text x="14" y="21" fill="var(--dg-text)" font-size="12" font-weight="700">robot_state_publisher &amp; RViz</text>
+      <text x="14" y="38" fill="var(--dg-slate-text)" font-size="10.5">Static TF tree, visual meshes, wheel joints</text>
+    </g>
+
+    <g transform="translate(504, 92)">
+      <rect width="256" height="48" rx="9" fill="var(--dg-emerald-bg)" stroke="var(--dg-emerald-stroke)" stroke-width="1.5" />
+      <text x="14" y="21" fill="var(--dg-text)" font-size="12" font-weight="700">Gazebo Harmonic (mode:=sim)</text>
+      <text x="14" y="38" fill="var(--dg-emerald-text)" font-size="10.5">Sphere wheels, GPU lidar, IMU noise, gz_ros2_control</text>
+    </g>
+
+    <g transform="translate(504, 154)">
+      <rect width="256" height="48" rx="9" fill="var(--dg-slate-bg)" stroke="var(--dg-slate-stroke)" stroke-width="1.5" />
+      <text x="14" y="21" fill="var(--dg-text)" font-size="12" font-weight="700">diff_drive &amp; collision_monitor</text>
+      <text x="14" y="38" fill="var(--dg-slate-text)" font-size="10.5">Wheel geometry, speed/accel caps, velocity polygons</text>
+    </g>
+
+    <g transform="translate(504, 214)">
+      <rect width="256" height="48" rx="9" fill="var(--dg-violet-bg)" stroke="var(--dg-violet-stroke)" stroke-width="1.5" />
+      <text x="14" y="21" fill="var(--dg-text)" font-size="12" font-weight="700">Nav2, AMCL &amp; slam_toolbox</text>
+      <text x="14" y="38" fill="var(--dg-violet-text)" font-size="10.5">Footprint, lidar min/max range, MPPI &amp; smoother caps</text>
+    </g>
+
+    <g transform="translate(504, 276)">
+      <rect width="256" height="48" rx="9" fill="var(--dg-rose-bg)" stroke="var(--dg-rose-stroke)" stroke-width="1.5" />
+      <text x="14" y="21" fill="var(--dg-text)" font-size="12" font-weight="700">riggu_exploration &amp; imu_scale</text>
+      <text x="14" y="38" fill="var(--dg-rose-text)" font-size="10.5">Auto max_cost from circumscribed radius, gyro_z_scale</text>
+    </g>
+  </svg>
+
+  <figcaption class="riggu-diagram__caption">
+    <span>Measure or calibrate a number once in <code>robot.yaml</code>, rebuild, and every URDF link, controller limit, costmap footprint, and safety zone updates together.</span>
+  </figcaption>
+</figure>

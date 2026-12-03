@@ -1,0 +1,129 @@
+---
+title: Prerequisites & Setup
+description: Clone riggu_ws, install Docker or native ROS 2 Jazzy, build the workspace, and verify your environment with ./riggu doctor.
+---
+
+import { Aside, Steps, Tabs, TabItem, Badge } from '@astrojs/starlight/components';
+
+<Badge text="Beginner" variant="tip" /> <Badge text="15–30 min (first build)" variant="note" />
+
+**What you'll do:** Clone the repo, run the one-command `./riggu setup`, authenticate GitHub CLI, and verify that every environment check passes.
+
+---
+
+## What You Need
+
+- **A Linux shell:** Windows 11 with **WSL2 (Ubuntu)**, or an **Ubuntu** desktop/laptop. Run every command in that Linux shell, from the `riggu_ws` folder.
+- **~15 GB of free disk space** for the ROS 2 Jazzy + Gazebo Harmonic development container image.
+- **Git and a GitHub account** so you can open pull requests.
+- **VS Code** *(optional, recommended)* — install the **WSL** extension if you are on Windows.
+
+<Aside type="note" title="Why does riggu use a Docker container?">
+  riggu runs **ROS 2 Jazzy**, which targets Ubuntu 24.04. Your laptop might run Ubuntu 22.04, Ubuntu 26.04, or another ROS distro (like Lyrical). Using Docker guarantees every RIG member builds and simulates against the **exact same** ROS 2 Jazzy, Gazebo Harmonic, and Nav2 versions.
+
+  You still type commands directly on your machine — `./riggu` automatically forwards ROS commands into the container for you. **Never `source` another ROS installation** (e.g. `/opt/ros/lyrical`) in a shell you use for riggu.
+</Aside>
+
+---
+
+## Clone & Set Up
+
+Choose the tab matching your laptop:
+
+<Tabs>
+  <TabItem label="Windows (WSL2) or Any Ubuntu + Docker (Recommended)">
+    <Steps>
+
+    1. **Clone the repository and enter it:**
+       ```bash
+       git clone https://github.com/taruntom1/riggu_ws.git
+       cd riggu_ws
+       ```
+
+    2. **Run one-command setup:**
+       ```bash
+       ./riggu setup
+       ```
+       This performs four steps automatically:
+       1. Installs Docker Engine, the NVIDIA Container Toolkit (if an NVIDIA GPU is detected), and the GitHub CLI (`gh`) — asks for your `sudo` password once.
+       2. Builds the `riggu_ws:jazzy-dev` Docker image *(takes several minutes the first time)*.
+       3. Imports extra source dependencies (`riggu.repos` → `src/external/`) and installs ROS system dependencies via `rosdep`.
+       4. Builds all ROS packages in `src/` with `colcon build --symlink-install`.
+
+    3. **If `setup` asks you to log out and back in** (so Docker group membership takes effect), restart your shell/WSL session and run `./riggu setup` once more.
+
+    4. **Sign in to GitHub CLI** *(once, so `./riggu pr` works later)*:
+       ```bash
+       gh auth login
+       ```
+
+    </Steps>
+  </TabItem>
+
+  <TabItem label="Native Ubuntu 24.04 Desktop (No Docker)">
+    If your machine already runs **Ubuntu 24.04**, you can install ROS 2 Jazzy and Gazebo Harmonic natively:
+
+    <Steps>
+
+    1. **Clone the repository and enter it:**
+       ```bash
+       git clone https://github.com/taruntom1/riggu_ws.git
+       cd riggu_ws
+       ```
+
+    2. **Install the native dev profile:**
+       ```bash
+       scripts/setup_local.sh --profile dev
+       ```
+       This installs ROS 2 Jazzy `desktop-full`, Gazebo Harmonic, Nav2, `rmw_zenoh`, DriveLink bringup, and `rosdep`.
+
+    3. **Import external deps and build:**
+       ```bash
+       ./riggu deps
+       ./riggu build
+       ```
+
+    </Steps>
+  </TabItem>
+</Tabs>
+
+---
+
+## Verify Everything with `doctor`
+
+Run the built-in health check (skipping the physical Raspberry Pi checks for now with `--no-robot`):
+
+```bash
+./riggu doctor --no-robot
+```
+
+Every line should print **`ok`**:
+- No conflicting non-Jazzy ROS sourced
+- Docker Engine & `docker` group active
+- Display (WSLg / X11 / Wayland) and GPU acceleration detected
+- `riggu_ws:jazzy-dev` image present
+- `src/external/` imported and workspace built
+
+<Aside type="tip" title="If anything says FAIL or WARN">
+  Every `FAIL` or `WARN` line in `./riggu doctor` prints a **`fix:`** line telling you the exact command to run.
+  - On Windows WSL2, if no GUI windows appear later, run `wsl --update` in Windows PowerShell to ensure **WSLg** is up to date.
+  - Type `./riggu` with no arguments at any time to list every command, or `./riggu <command> --help` for options.
+</Aside>
+
+---
+
+## Rebuilding Later
+
+Whenever you pull new commits, add new files, or edit C++ code:
+
+```bash
+./riggu build                 # rebuild all packages
+./riggu build riggu_teleop    # rebuild one package + its dependencies
+./riggu clean                 # delete build/, install/, log/ for a clean slate
+```
+
+Remember: editing an **existing** Python script, launch file, or `config/*.yaml` does **not** require a rebuild thanks to `--symlink-install` — just restart what you were running!
+
+---
+
+**Next up:** [Drive in the Simulator →](../first-drive/)

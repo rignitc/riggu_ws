@@ -1,0 +1,74 @@
+---
+title: Troubleshooting
+description: Searchable Symptom → Check → Fix tables covering Zenoh networking, WSL/Tailscale, clocks, gamepad, DriveLink, USB power, Nav2, exploration, CLI/Docker, and Gazebo.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Use the search bar (`Ctrl + K` / `/`) to jump straight to your error message. On the Pi, commands assume `source ~/riggu_ws/scripts/env.sh robot`; on your laptop, commands run via `./riggu` or inside `./riggu shell`.
+
+<Aside type="tip" title="First step when anything breaks">
+  Run `./riggu doctor` on your laptop (or `./riggu robot status` for hardware). It catches 80% of setup, Docker, SSH, and Zenoh issues and prints exact `fix:` commands.
+</Aside>
+
+## Zenoh & Networking
+
+| Symptom | Check | Fix |
+|---|---|---|
+| Laptop sees no ROS topics from Pi | `nc -vz <pi-host> 7447`; on Pi `systemctl status rmw-zenohd` | Restart router on Pi: `sudo systemctl restart rmw-zenohd`. Offline hotspot: run `scripts/windows/riggu_portproxy.ps1` as Admin and pass `--offline` (or `RIGGU_ZENOH_ENDPOINT=tcp/127.0.0.1:17447`). |
+| `ros2 topic list` works, but `hz`/`echo` prints nothing for a few seconds | Normal over Zenoh — fresh CLI sessions take ~5–10 s to discover | Give `hz` a wider window: `timeout 20 ros2 topic hz -w 20 /scan`. |
+| Sim container sees real robot (or vice versa) | `echo $ZENOH_CONFIG_OVERRIDE` | `sim` is isolated (no connect, no multicast). Never mix `sim` and `remote` profiles in the same shell. |
+| Nodes on the Pi can't see each other | `ss -ltn 'sport = :7447'` on the Pi | `rmw-zenohd.service` must be running before `riggu-base.service`. |
+| `Received Data for unknown expr_id` in logs | Zenoh log noise when a node/CLI joins or exits mid-stream | Harmless — safe to ignore. |
+| WSL cannot resolve `riggu.local` | WSL has no mDNS | Map `Host riggu.local` to the Pi's **full** Tailscale MagicDNS name (or IP) in `~/.ssh/config`. |
+| `ssh riggu.local` times out on WSL2 | Is Windows Tailscale connected? Is the share still active? | Reconnect Tailscale on Windows (`networkingMode=Mirrored` shares it with WSL). If Wi-Fi blipped on the Pi, wait ~60 s and check `uptime`. |
+
+## Clocks & Timestamps
+
+| Symptom | Check | Fix |
+|---|---|---|
+| Laptop commands ignored; logs say `Velocity command timed out` | Run `date -u` on laptop and `ssh riggu.local date -u` (`cmd_vel_timeout` is `0.5 s`!) | On Windows: **Settings → Time → Sync now** (WSL follows Windows). On Pi: `chrony` syncs automatically. Offline: set Pi clock from laptop via SSH. |
+| RViz2 spams TF `Extrapolation Error` | Clock skew `> 0.5 s` between laptop and Pi | Resync clocks as above. |
+
+## Gamepad
+
+| Symptom | Check | Fix |
+|---|---|---|
+| Gamepad does nothing at all | Are you holding `LB` or `RB`? Check `ros2 topic echo /estop --once` and `ros2 control list_controllers` | Hold deadman (`LB`/`RB`), tap `B` if `/estop` is `true`, or hold `LB + Start` (`1 s`) if `diff_drive_controller` is `inactive` (disarmed). |
+| USB pad plugged in, no `/dev/input/js0` | `groups` on Pi | User must be in `input` group (`setup_local.sh --profile robot` adds it — reboot/re-login after). |
+| Bluetooth pad pairs, but no `/dev/input/js0` | Check `/etc/bluetooth/input.conf` | Set `ClassicBondedOnly=false`, `sudo systemctl restart bluetooth`, then remove and re-pair (`pair`, `trust`, `connect`) in `bluetoothctl`. |
+| Wrong buttons trigger actions | `ros2 topic echo /joy` | Update button/axis indices in `src/riggu_teleop/config/joy_generic.yaml` and restart `riggu-base`. |
+
+## DriveLink, Motors & USB Power
+
+| Symptom | Check | Fix |
+|---|---|---|
+| `LB + Start` arm combo does nothing | `ros2 control list_hardware_components` | Hardware may be `unconfigured` after USB drop. Call `ros2 service call /drivelink_diagnostics/recover std_srvs/srv/Trigger '{}'` (keeps wheels disarmed), then retry `LB + Start`. |
+| Fault latched on DriveLink board | `ros2 topic echo /diagnostics --once` | Clear fault: `ros2 service call /drivelink_diagnostics/ack_fault std_srvs/srv/Trigger '{}'`. |
+| DriveLink drops when Nav2 or SLAM starts/stops | `journalctl -u riggu-base` (`Overrun`) & `systemctl show riggu-base -p LimitRTPRIO` | Service needs `LimitRTPRIO=99`. Re-run `scripts/setup_local.sh --profile robot` (`deploy.sh` does not reinstall systemd units). |
+| `riggu-base` fails on boot | `journalctl -u riggu-base -b`; `systemctl status drivelink-agent`; `ls /dev/drivelink/` | Verify USB cable, user is in `drivelink` group, and `/etc/drivelink/token` is readable. |
+| RPLIDAR `error -71` / USB re-enumerating under motor load | `dmesg \| tail -n 30` and `vcgencmd get_throttled` | Use short shielded USB cables routed away from motor leads. If `get_throttled` is non-zero (e.g., `0x50000`), fix your **5 V / 5 A** Pi power supply! |
+
+## Navigation & Exploration
+
+| Symptom | Check | Fix |
+|---|---|---|
+| Nav2 stays inactive for minutes after launch | Global costmap is waiting up to `600 s` for `map → odom` | Click **2D Pose Estimate** in RViz2 so AMCL initializes! If > 600 s elapsed, restart Nav2. |
+| Nav2 goal aborts immediately | Check planner log & costmap in RViz | Keep `default_server_timeout >= 200` ms in `nav2_params.yaml`; verify clicked goal is not inside a lethal wall cell. |
+| Robot stops with nothing obvious ahead | `ros2 topic echo /collision_monitor_state` | Obstacle in velocity-binned Stop zone, or `/scan` stale `> 1 s`. Turn in place or back away; inspect `/collision_monitor_stop` in RViz. |
+| Explorer refuses to start (`LB + Y` or `explore start`) | `ros2 topic echo /explorer/state` & launch log | Must be **armed** (`LB + Start`), `bt_navigator` must be active, and `map → base_footprint` TF must exist. |
+| Exploration stops early with unmapped rooms | Open `exploration.rviz` and inspect `/explorer/markers` | Grey markers = blocked by `max_cost` / narrow doorway / `max_radius` / `bounds_file`; spheres = blacklisted after failed Nav2 goals. Lower `min_frontier_size`, widen bounds, or nudge robot closer with pad and restart. |
+| Explorer keeps switching back and forth between two rooms | Preemption threshold too sensitive | Raise `switch_margin` in `src/riggu_exploration/config/explorer.yaml`. |
+
+## CLI, Docker, Deploy & Gazebo
+
+| Symptom | Check | Fix |
+|---|---|---|
+| `docker buildx` fails with `input/output error` on WSL2 | `ls -l /usr/local/lib/docker/cli-plugins` (stale Docker Desktop symlink) | `ln -s /usr/libexec/docker/cli-plugins/docker-buildx ~/.docker/cli-plugins/docker-buildx` |
+| `./riggu robot ...` in devcontainer has no `~/.ssh` | Container predates `~/.ssh` mount | Recreate the container (`scripts/docker_run.sh` writes the mount). |
+| Launch keeps running after terminal closed | `./riggu shell` → `pgrep -af "ros2 launch"` | Stop cleanly: `pkill -INT -f "ros2 launch"`. |
+| `./riggu robot deploy` refuses to run | `git status` on the Pi | Pi checkout is dirty (`deploy.sh` requires a clean tree for `--ff-only`). Commit or discard edits on the Pi. |
+| Pi hotspot blocks HTTPS to GitHub during deploy | `git pull` hangs on Pi | Push directly from laptop to Pi: `git push riggu.local:riggu_ws <branch>`, then on Pi run `git checkout <branch> && scripts/deploy.sh --no-pull`. |
+| Gazebo hangs on `Ctrl-C` | `NodeShared::Publish() Error: Interrupted system call` | Force kill Gazebo: `pkill -9 -f 'gz sim'`. |
+| Gazebo runs very slowly | `gz topic -e -n 1 -t /stats \| grep real_time_factor` | Run `./riggu sim --headless --no-rviz` or verify GPU passthrough with `./riggu doctor`. |
+| Two simulations interfere with each other | Shared Gazebo partition or ROS domain | Give each run a unique `GZ_PARTITION` and `ROS_DOMAIN_ID`. |

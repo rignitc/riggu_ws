@@ -1,0 +1,58 @@
+---
+title: Glossary
+description: Plain-English definitions of ROS 2, navigation, hardware, and robotics terms used throughout riggu_ws.
+---
+
+New to ROS 2 or mobile robotics? Here is a quick plain-English dictionary of every term and acronym you will encounter in `riggu_ws`.
+
+---
+
+### A–C
+
+- **Action (ROS 2)** — A long-running, cancelable task with live progress feedback (e.g., Nav2's `/navigate_to_pose`).
+- **AMCL (Adaptive Monte Carlo Localization)** — A particle filter that figures out where riggu is inside an already-saved 2D map by matching live `/scan` beams against the map's walls. Owns `map → odom` in localization mode.
+- **Arming / Disarming** — Activating or deactivating `diff_drive_controller` so wheels can receive motor commands. Real riggu always boots disarmed and can only be armed from the physical gamepad (`LB + Start` for 1 s).
+- **Behavior Tree (BT)** — The decision tree inside Nav2's `bt_navigator` that coordinates planning, following paths, replanning at 1 Hz, and running recovery behaviors (clear costmap, spin, back up, wait).
+- **Circumscribed Radius** — Distance from riggu's origin (`base_footprint`, near the front axle) to its furthest corner (~`0.31 m` with padding). Much larger than the inscribed radius (`7.5 cm`) because the drive axle is near the front!
+- **`colcon`** — The ROS 2 workspace build and test tool (`colcon build --symlink-install`, `colcon test`).
+- **`collision_monitor`** — Nav2 safety node between `twist_mux` and `diff_drive_controller` that slows (`50%`) or stops riggu using velocity-binned lidar polygons.
+- **Costmap (Local & Global)** — 2D grids where every cell stores an obstacle cost from `0` (free) through `1–252` (inflated buffer around walls) to `253` (inscribed) and `254` (lethal obstacle).
+
+### D–G
+
+- **Deadman Switch** — A button you must actively hold down (`LB` or `RB`) for manual velocity commands to be sent. Letting go stops the robot automatically.
+- **Differential Drive** — A two-wheeled robot steered by spinning the left and right wheels at different speeds, supported by a passive caster wheel. Cannot slide sideways (non-holonomic).
+- **DriveLink** — RIG's ESP32-S3 motor-controller and BNO055 IMU board connected to the Raspberry Pi 5 over USB, running cascade velocity PID and a 200 ms hardware watchdog.
+- **EKF (Extended Kalman Filter)** — Sensor-fusion math (`robot_localization` `ekf_filter_node`) that blends wheel encoder velocities (`/wheel/twist`) and IMU gyro rates (`/imu/corrected`) into smooth 30 Hz odometry.
+- **Frontier** — The boundary between known-free space and unknown (`-1`) space on a SLAM occupancy grid. `riggu_exploration` drives toward reachable frontiers until the whole area is mapped.
+- **Gazebo Harmonic** — The 3D physics and sensor simulator used in `riggu_gazebo` (`mode:=sim`).
+
+### I–O
+
+- **Inflation Layer** — Expands walls and obstacles outward in a costmap with smoothly decaying costs so planners naturally steer down the center of hallways and doorways.
+- **Inscribed Radius** — Distance from `base_footprint` to the *nearest* edge of the robot (`7.5 cm` to the front bumper on riggu).
+- **Lifecycle Node** — A managed ROS 2 node with explicit states (`unconfigured → inactive → active`) used by Nav2 and `ros2_control`.
+- **MPPI (Model Predictive Path Integral)** — Nav2's sampling-based local trajectory controller (`controller_server`) that simulates 1,000 candidate paths per step at 20 Hz and picks the lowest-cost smooth command.
+- **Node (ROS 2)** — A single focused program in the ROS graph (e.g., `ekf_filter_node`, `stop_latch`, `sllidar_node`).
+- **Odometry (`odom`)** — Continuous local motion estimate integrated from wheels and IMU. Smooth over short intervals, drifts slowly over tens of meters.
+
+### P–S
+
+- **Pose Graph (`.posegraph` / `.data`)** — The internal graph of scans and loop-closure constraints saved by `slam_toolbox` alongside the `.yaml`/`.pgm` image so maps can be resumed later.
+- **REP-103 / REP-105** — Standard ROS conventions: **REP-103** defines right-handed axes (`+X` forward/red, `+Y` left/green, `+Z` up/blue, SI units); **REP-105** defines the mobile-robot TF hierarchy (`map → odom → base_footprint → base_link`).
+- **`rmw_zenoh`** — ROS 2's Zenoh middleware backend. Replaces multicast DDS with a single TCP router (`rmw_zenohd`, port `7447`) that works reliably over Tailscale and college Wi-Fi.
+- **`ros2_control`** — The standard ROS 2 hardware abstraction framework that lets `diff_drive_controller` drive real DriveLink motors, Gazebo wheels, or mock software joints identically.
+- **RViz2** — ROS 2's 3D visualization tool for viewing the robot URDF, TF frames, `/scan`, maps, costmaps, paths, and frontier markers.
+- **Service (ROS 2)** — A quick synchronous request/response call (e.g., `/explorer/start`, `/drivelink_diagnostics/recover`).
+- **SLAM (Simultaneous Localization and Mapping)** — Building a map of an unknown building while tracking the robot's pose inside it (`slam_toolbox`).
+- **Smac Planner 2D** — Nav2's A\*-based global path planner that routes from riggu's pose to the goal across the global costmap.
+
+### T–Z
+
+- **Tailscale** — WireGuard-based mesh VPN used to connect member laptops one-way to riggu over any Wi-Fi network without opening router ports.
+- **TF (`tf2`)** — ROS 2's live tree of 3D coordinate transforms between frames (`map`, `odom`, `base_footprint`, `base_link`, `laser`, `imu_link`).
+- **Topic (ROS 2)** — A named publish/subscribe data stream (e.g., `/scan`, `/cmd_vel_safe`, `/odometry/filtered`).
+- **`twist_mux`** — Velocity multiplexer that picks the highest-priority active command (`/estop` 255 > gamepad 100 > keyboard 50 > Nav2 10) and enforces timeouts.
+- **`udev`** — Linux subsystem that assigns permanent symlinks (`/dev/rplidar`, `/dev/drivelink/<serial>`) to USB devices by vendor/product ID.
+- **URDF / Xacro** — XML description of the robot's physical links, joints, inertias, and sensors. Xacro adds macros and YAML loading (`robot.yaml` → `riggu.urdf.xacro`).
+- **Wavefront (Dijkstra)** — Breadth-first shortest-path expansion across a 2D costmap grid used by `riggu_exploration` to compute true obstacle-avoiding travel distance to every frontier in one pass.

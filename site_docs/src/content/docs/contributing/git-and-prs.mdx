@@ -1,0 +1,73 @@
+---
+title: Git Workflow & Pull Requests
+description: How RIG members branch, commit, run local checks, and open clean pull requests in riggu_ws.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Whether you are fixing a typo in a YAML file or adding a new ROS 2 package, every change in `riggu_ws` flows through a feature branch and a Pull Request (PR).
+
+<Aside type="caution" title="Never commit or push directly to main">
+  `main` is always kept green and deployable to the real robot. Always create a branch first, open a PR, and wait for CI checks and a review before merging.
+</Aside>
+
+## Branch Naming Convention
+
+- **Feature / fix branches**: `feat/<short-name>`, `fix/<short-name>`, or `docs/<short-name>` (e.g., `docs/gh-pages-guide`, `fix/lidar-udev`).
+- **Roadmap phases**: `phase/<n>-<slug>` (one phase per branch, matching `docs/IMPLEMENTATION_PLAN.md`).
+
+## Your First Pull Request, Step by Step
+
+<Steps>
+1. **Sync `main` and create a fresh branch**:
+   ```bash
+   git checkout main
+   git pull --ff-only
+   git switch -c feat/my-change
+   ```
+2. **Install the optional pre-commit lint hook** (catches formatting/YAML bugs before you commit):
+   ```bash
+   ./riggu hooks install
+   ```
+3. **Make your edits, build, and test locally**:
+   ```bash
+   ./riggu build
+   ./riggu lint --fix
+   ./riggu test
+   ```
+   If you touched navigation, launch files, URDF, or Gazebo worlds, also run the headless Gazebo smoke test:
+   ```bash
+   ./riggu test --sim
+   ```
+4. **Commit with a clear message** explaining *why* the change was made (not just what file changed):
+   ```bash
+   git add -A
+   git commit -m "Measure chassis dimensions in robot.yaml"
+   ```
+5. **Open a Pull Request in one command** using `./riggu pr` (runs checks, pushes your branch, and opens a GitHub PR via `gh`):
+   ```bash
+   ./riggu pr
+   # Or open a work-in-progress draft PR:
+   ./riggu pr --draft
+   ```
+</Steps>
+
+## What GitHub Actions CI Checks Automatically
+
+Every PR triggers automated checks on GitHub so broken code never lands on the robot:
+
+| Workflow / Job | What It Verifies |
+|---|---|
+| **`python` (`ci.yml`)** | `ruff` lint/format checks on Python scripts & `pytest` unit tests for `./riggu` (`scripts/riggu_cli/tests`). |
+| **Shell / YAML / XML lint** | `shellcheck` on `scripts/*.sh`, `yamllint` (`.yamllint`) on YAML configs, `xmllint` on XML/xacro files. |
+| **ROS 2 Jazzy build & test** | Clean `colcon build` + `colcon test` (ament linters, `riggu_description` geometry checks, C++ `frontier_core` GoogleTests, config & mock-launch tests). |
+| **Headless Gazebo smoke test** | `RIGGU_SIM_TEST=1 colcon test --packages-select riggu_gazebo` — spawns riggu in Gazebo Harmonic, verifies `/scan`, `/odometry/filtered`, TF, and motion end-to-end. |
+| **Docs site (`docs.yml`)** | Builds `site_docs/` with Astro Starlight on any PR touching `site_docs/**`, and deploys automatically to GitHub Pages when merged to `main`. |
+
+## Security & Public Repo Hygiene
+
+`riggu_ws` is a **public repository**. Before pushing, double-check `git diff` to make sure you never committed:
+
+- DriveLink tokens (`/etc/drivelink/token`) or API keys,
+- Tailscale tailnet names, account emails, or auth keys,
+- Temporary map exports (`maps/` is git-ignored on purpose).

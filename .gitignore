@@ -40,3 +40,8 @@ src/external/
 # Core dumps (e.g. from a crashed node in the container)
 core
 core.[0-9]*
+
+# GitHub Pages docs site (Astro Starlight)
+site_docs/node_modules/
+site_docs/dist/
+site_docs/.astro/

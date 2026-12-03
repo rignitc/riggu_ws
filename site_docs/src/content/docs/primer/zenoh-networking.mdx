@@ -1,0 +1,50 @@
+---
+title: Networking with rmw_zenoh
+description: Why riggu uses rmw_zenoh instead of default DDS, and how the sim, remote, and robot profiles isolate simulator traffic from the real robot.
+---
+
+import { Aside, Badge } from '@astrojs/starlight/components';
+import ZenohTopologyDiagram from '../../../components/diagrams/ZenohTopologyDiagram.astro';
+
+<Badge text="Beginner" variant="tip" /> <Badge text="8 min read" variant="note" />
+
+**What you'll learn:** How ROS 2 nodes discover each other across processes and computers, why riggu uses **`rmw_zenoh`**, and what the three profiles (`sim`, `remote`, `robot`) do.
+
+---
+
+## Why `rmw_zenoh` Instead of Default DDS?
+
+By default, ROS 2 uses DDS multicast UDP to discover nodes on a local Wi-Fi network. That works fine on a single laptop, but on a college campus Wi-Fi network or over a VPN like **Tailscale**:
+
+- Campus Wi-Fi and VPNs usually **block multicast packets**, so RViz on your laptop sees zero topics from the robot.
+- Every other ROS laptop on the same Wi-Fi can accidentally collide with your topics unless everyone coordinates `ROS_DOMAIN_ID`.
+
+**`rmw_zenoh_cpp`** solves both problems with a lightweight **router** (`rmw_zenohd`) listening on a single TCP port (`7447`). Sessions connect directly to the router over TCP — no multicast required, works cleanly over Tailscale, and gives crisp isolation between your simulator and the real robot.
+
+---
+
+## The Three Profiles (`scripts/env.sh`)
+
+`riggu_ws` defines three Zenoh profiles selected by `source scripts/env.sh <profile>` (which `./riggu` picks automatically for you):
+
+<ZenohTopologyDiagram />
+
+| Profile | Where it runs | How it connects | Isolation |
+|---|---|---|---|
+| **`sim`** | Inside your dev container (or native dev laptop) | Starts a local `rmw_zenohd`; disables external connect & multicast | **100% isolated** — your Gazebo sim can never accidentally talk to the real robot or another member's laptop |
+| **`robot`** | On riggu's Raspberry Pi 5 | Connects to the Pi's systemd `rmw-zenohd` router listening on `tcp/[::]:7447` | All onboard nodes share one fast local router |
+| **`remote`** | On your laptop when monitoring the real robot (`./riggu robot rviz`) | **Client mode** connecting out to `${RIGGU_ZENOH_ENDPOINT}` (`:7447`) | Laptop connects **to** the Pi; the Pi never needs to initiate a connection back |
+
+<Aside type="tip" title="Why client mode matters for RIG">
+  riggu's Pi lives in its own dedicated Tailscale tailnet and is **shared** to club members. Tailscale shares are one-way for security — the Pi cannot reach into your personal tailnet. Because `remote` runs in Zenoh **client mode**, every connection goes from your laptop *to* the Pi, so RViz and `ros2 topic echo` work seamlessly over Tailscale!
+</Aside>
+
+---
+
+## One Handy Quirk to Know
+
+When you open a brand-new terminal and run `ros2 topic hz /scan` or `ros2 topic echo` over Zenoh, discovery can take **a few seconds** before messages start printing. That is normal for a fresh CLI session — wait 3–5 seconds before assuming a topic is dead.
+
+---
+
+**Ready to run the simulator?** Jump into [Section 2: Prerequisites & Setup →](../../getting-started/setup/)

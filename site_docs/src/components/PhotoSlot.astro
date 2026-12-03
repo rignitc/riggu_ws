@@ -1,0 +1,20 @@
+---
+interface Props {
+  title: string;
+  filename: string;
+  description: string;
+}
+
+const { title, filename, description } = Astro.props;
+---
+
+<figure class="riggu-photo-slot not-content">
+  <div class="riggu-photo-slot__header">
+    <span aria-hidden="true">📷</span>
+    <span>Photo / Screenshot Slot — {title}</span>
+  </div>
+  <p class="riggu-photo-slot__desc">{description}</p>
+  <p class="riggu-photo-slot__path">
+    Drop image at <code>site_docs/public/images/{filename}</code> and replace this component with a standard Markdown image.
+  </p>
+</figure>

@@ -5,7 +5,7 @@ ROS 2 Jazzy workspace for **riggu**, a differential-drive robot:
 | Area | Components |
 |---|---|
 | Compute | Raspberry Pi 5, Ubuntu 24.04 |
-| Motors, encoders, IMU | [DriveLink](https://taruntom1.github.io/drivelink_v2/) ESP32-S3 (ros2_control), BNO055 |
+| Motors, encoders, IMU | [DriveLink](https://drivelinkorg.github.io/drivelink_v2/) ESP32-S3 (ros2_control), BNO055 |
 | Lidar | RPLIDAR C1 |
 | Middleware | rmw_zenoh |
 | Simulator | Gazebo Harmonic |

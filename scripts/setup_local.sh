@@ -44,7 +44,7 @@ ARCH=$(dpkg --print-architecture)
 export DEBIAN_FRONTEND=noninteractive
 APT=(sudo -E apt-get install -y --no-install-recommends)
 
-DRIVELINK_KEY_URL=https://taruntom1.github.io/drivelink_v2/drivelink-archive-keyring.asc
+DRIVELINK_KEY_URL=https://drivelinkorg.github.io/drivelink_v2/drivelink-archive-keyring.asc
 DRIVELINK_KEY_FPR=0B7ABAC1B5A995FB3512E0686964AFD8333BB3D6
 
 # ROS packages both profiles need. Keep in sync with docker/Dockerfile.

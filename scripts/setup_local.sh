@@ -44,7 +44,7 @@ ARCH=$(dpkg --print-architecture)
 export DEBIAN_FRONTEND=noninteractive
 APT=(sudo -E apt-get install -y --no-install-recommends)
 
-DRIVELINK_KEY_URL=https://taruntom1.github.io/drivelink_v2/drivelink-archive-keyring.asc
+DRIVELINK_KEY_URL=https://drivelinkorg.github.io/drivelink_v2/drivelink-archive-keyring.asc
 DRIVELINK_KEY_FPR=0B7ABAC1B5A995FB3512E0686964AFD8333BB3D6
 
 # ROS packages both profiles need. Keep in sync with docker/Dockerfile.
@@ -85,7 +85,7 @@ if [[ ! -f /etc/apt/sources.list.d/drivelink.sources ]]; then
   sudo install -d -m 0755 /etc/apt/keyrings
   sudo install -m 0644 "$tmp" /etc/apt/keyrings/drivelink-archive-keyring.asc
   rm -f "$tmp"
-  printf 'Types: deb\nURIs: https://taruntom1.github.io/drivelink_v2/\nSuites: %s\nComponents: main\nSigned-By: /etc/apt/keyrings/drivelink-archive-keyring.asc\n' \
+  printf 'Types: deb\nURIs: https://drivelinkorg.github.io/drivelink_v2/\nSuites: %s\nComponents: main\nSigned-By: /etc/apt/keyrings/drivelink-archive-keyring.asc\n' \
     "$VERSION_CODENAME" | sudo tee /etc/apt/sources.list.d/drivelink.sources >/dev/null
 fi
 sudo apt-get update

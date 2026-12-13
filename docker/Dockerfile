@@ -9,7 +9,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
 
 # DriveLink apt repository; the signing key is pinned by fingerprint.
-ARG DRIVELINK_KEY_URL=https://taruntom1.github.io/drivelink_v2/drivelink-archive-keyring.asc
+ARG DRIVELINK_KEY_URL=https://drivelinkorg.github.io/drivelink_v2/drivelink-archive-keyring.asc
 ARG DRIVELINK_KEY_FPR=0B7ABAC1B5A995FB3512E0686964AFD8333BB3D6
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
@@ -18,7 +18,7 @@ RUN apt-get update \
  && gpg --show-keys --with-colons /etc/apt/keyrings/drivelink-archive-keyring.asc \
       | awk -F: '$1=="fpr"{print $10}' | grep -qx "$DRIVELINK_KEY_FPR" \
  && . /etc/os-release \
- && printf 'Types: deb\nURIs: https://taruntom1.github.io/drivelink_v2/\nSuites: %s\nComponents: main\nSigned-By: /etc/apt/keyrings/drivelink-archive-keyring.asc\n' \
+ && printf 'Types: deb\nURIs: https://drivelinkorg.github.io/drivelink_v2/\nSuites: %s\nComponents: main\nSigned-By: /etc/apt/keyrings/drivelink-archive-keyring.asc\n' \
       "$VERSION_CODENAME" > /etc/apt/sources.list.d/drivelink.sources \
  && rm -rf /var/lib/apt/lists/*
 
